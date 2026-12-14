@@ -28,6 +28,8 @@ function check(s) {
     optional(profile.local, v => Array.isArray(v) && v.every(x => /^\d{4}-\d{2}-\d{2}$/.test(x))) &&
     optional(profile.jornada, v => v === null || (amount(v) && v <= 100)) &&
     optional(profile.previousHours, o => isObj(o) && Object.values(o).every(amount)) &&
+    optional(profile.vacationDays, v => v === null || (amount(v) && v <= 366)) &&
+    optional(profile.baseDays, o => isObj(o) && Object.values(o).every(v => amount(v) && v <= 30)) &&
     optional(profile.productivity, o => isObj(o) && Object.values(o).every(v => [0, 30, 70, 100].includes(v))) &&
     isObj(profile.fixed) && Object.values(profile.fixed).every(v => typeof v === 'boolean') &&
     Object.entries(s.days).every(([k, d]) => validDay(k, d)) &&

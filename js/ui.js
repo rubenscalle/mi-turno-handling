@@ -99,14 +99,17 @@ function renderRes() {
         : '<p>No hay turnos apuntados este mes.</p>') +
       '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); turnicidad, supervisión y otros fijos, en la del propio mes. No incluye salario base, IRPF ni descuentos. Orientativo.</p>';
     const v = vacationPay(allDays(), month.slice(0, 4), state.profile, state.overrides);
-    if (v.days) body += `<div class="card"><div class="row"><b>Variable en vacaciones ${month.slice(0, 4)}</b><b>${euro(v.total)}</b></div>
-      <small>${v.days} ${v.days === 1 ? 'día' : 'días'} × ${euro(v.perDay)} · art. 37</small>
+    if (v.base) body += `<div class="card"><div class="row"><b>Variable en vacaciones ${month.slice(0, 4)}</b><b>${euro(v.total)}</b></div>
+      <small>${v.days} días naturales × ${euro(v.perDay)} · art. 37 (cambia los días en Perfil)</small>
       <div class="warn">Estimación: pluses por horario del año apuntados (${euro(v.base)}) entre 11 meses y entre 30. Se cobra en la nómina de marzo de ${+month.slice(0, 4) + 1} y no está en el total de arriba.</div></div>`;
   } catch (e) { body = `<div class="warn">${esc(e.message)}</div>`; }
   const quarter = { '03': 1, '06': 2, '09': 3, '12': 4 }[month.slice(5)];
   if (quarter) {
     const current = state.profile.productivity?.[month] ?? 0;
     body += `<div class="card"><label>Plus de productividad del ${quarter}º trimestre (art. 26.14)<select id="prod">${[[0, 'No lo he cobrado / no lo sé'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [100, 'Completo (100 %)']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
+  }
+  if (state.profile.fixed.supervision || state.profile.fixed.jefatura) {
+    body += `<div class="card"><label>Días de salario base de este mes en la nómina (30 si es completo): prorratean la supervisión<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label></div>`;
   }
   $('#tab-res').innerHTML = monthBar() + body;
 }
@@ -190,6 +193,7 @@ function renderPer(message = '') {
     ${p.contract === 'parcial' ? `<label>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>` : ''}
     <div class="row"><span>Horas al año<br><small>art. 31</small></span><b>${annualHours(p) === null ? 'Pon tu porcentaje' : `${num(annualHours(p))} h`}</b></div>
     <label>Horas de ${month.slice(0, 4)} que no están en el calendario (anteriores, bajas, permisos)<input name="previous" type="number" inputmode="decimal" min="0" max="2000" step="0.01" value="${p.previousHours?.[month.slice(0, 4)] ?? ''}"></label>
+    <label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <label>Turnos distintos al mes (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>
     ${FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('')}
   </div>
@@ -233,6 +237,7 @@ $('#tab-per').addEventListener('change', async e => {
   else if (group === 'level') state.profile.level = +el.value;
   else if (group === 'shiftCount') state.profile.shiftCount = el.value === '' ? null : +el.value;
   else if (group === 'jornada') state.profile.jornada = el.value === '' ? null : Math.min(100, Math.max(0, +el.value));
+  else if (group === 'vacationDays') state.profile.vacationDays = el.value === '' ? null : Math.min(60, Math.max(0, +el.value));
   else if (group === 'previous') (state.profile.previousHours ??= {})[month.slice(0, 4)] = Math.max(0, +el.value);
   else state.profile[group] = el.value;
   persist();
@@ -251,8 +256,11 @@ $('#tab-per').addEventListener('click', e => {
 });
 
 $('#tab-res').addEventListener('change', e => {
-  if (e.target.id !== 'prod') return;
-  (state.profile.productivity ??= {})[month] = +e.target.value; persist(); renderRes();
+  const { id, value } = e.target;
+  if (id === 'prod') (state.profile.productivity ??= {})[month] = +value;
+  else if (id === 'base') (state.profile.baseDays ??= {})[month] = value === '' ? 30 : Math.min(30, Math.max(0, +value));
+  else return;
+  persist(); renderRes();
 });
 
 const DOCS = { azul: 'Convenio Azul Handling', sector: 'Convenio del sector handling', revision2026: 'Revisión salarial 2026 (sector)', sentencia: 'Sentencia 16/2026', estatuto: 'Estatuto de los Trabajadores' };

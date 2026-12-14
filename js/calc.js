@@ -104,7 +104,9 @@ export function monthSummary(days, month, profile, overrides = {}) {
         profile.contract === 'parcial' ? 'Sin confirmar: el art. 33 limita los turnos a tiempo completo y la sentencia 16/2026 anuló esa expresión en el art. 26' : undefined);
     }
     for (const [key, label, article] of [['supervision', 'Supervisión', 'art. 26.12'], ['jefatura', 'Agente jefe / jefatura', 'art. 26.12'], ['ftp', 'Plus FTP', 'art. 26.13'], ['irregular', 'Jornada irregular', 'art. 26.10']]) {
-      if (f[key]) add(key, label, 1, 'mes', cents(t[key]), article,
+      // las nóminas pagan la supervisión en proporción a los días de salario base (30 = mes completo); jefatura, por ser del mismo artículo
+      const base = key === 'supervision' || key === 'jefatura' ? profile.baseDays?.[month] ?? 30 : 30;
+      if (f[key]) add(key, label, base === 30 ? 1 : base, base === 30 ? 'mes' : 'día', Math.round(cents(t[key]) * base / 30), article,
         profile.contract === 'parcial' && key !== 'irregular' ? 'A tiempo parcial se cobra en proporción a tu jornada: ajusta el importe en Perfil' : undefined);
     }
   }
@@ -130,7 +132,8 @@ export function monthSummary(days, month, profile, overrides = {}) {
 // Fraccionada no apareció en ese año: se incluye por ser también un plus por horario (sin confirmar).
 const VACATION_IDS = ['noche', 'festivo', 'domingo', 'madrugue', 'fraccionada'];
 export function vacationPay(days, year, profile, overrides = {}) {
-  const count = days.filter(d => d.date.startsWith(year) && d.type === 'vacaciones').length;
+  // 30 días naturales (art. 37), no solo los turnos marcados; el perfil permite otra cifra
+  const count = profile.vacationDays ?? 30;
   let base = 0;
   for (let m = 1; m <= 12; m++) {
     for (const l of monthSummary(days, `${year}-${String(m).padStart(2, '0')}`, { ...profile, fixed: {} }, overrides).lines) {
