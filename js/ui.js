@@ -1,6 +1,7 @@
 import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay } from './calc.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
+import { rotate } from './rotation.js';
 import { tarifaFor } from './tarifas.js';
 import { withHolidays, REGIONS, MALAGA } from './holidays.js';
 
@@ -50,7 +51,41 @@ function renderCal() {
     const { holiday } = withHolidays(day ?? { date }, state.profile);
     cells += `<button data-date="${date}" class="${day ? day.type ?? day.tag ?? 'work' : ''} ${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${day?.type ? `<i>${OFF[day.type]}</i>` : (day?.segments ?? []).map(s => `<i>${s.start}</i><i>${s.end}</i>`).join('')}</button>`;
   }
-  $('#tab-cal').innerHTML = monthBar() + `<div class="grid">${cells}</div><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p><p class="legend">${Object.entries({ ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p>`;
+  $('#tab-cal').innerHTML = monthBar() + `<div class="grid">${cells}</div><button class="main wide" data-rot>Rellenar con una rotación</button><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p><p class="legend">${Object.entries({ ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p>`;
+}
+
+function openRotation() {
+  const dlg = $('#editor');
+  const block = (i, title, from, to) => `<div class="pair"><label>${title}: días<input type="number" name="n${i}" min="0" max="30" value="3"></label>${from ? `<label>entrada<input type="time" name="s${i}" value="${from}"></label><label>salida<input type="time" name="e${i}" value="${to}"></label>` : ''}</div>`;
+  dlg.innerHTML = `<form><h2>Rotación</h2>
+    <p class="mut">Se repite en este orden: mañanas, tardes y libres. No cambia los días que hayas apuntado tú.</p>
+    <label>Primer día de mañana<input type="date" name="start" required value="${month}-01"></label>
+    <label>Rellenar hasta<input type="date" name="until" required value="${month.slice(0, 4)}-12-31"></label>
+    ${block(0, 'Mañanas', '05:00', '13:00')}${block(1, 'Tardes', '15:00', '23:00')}${block(2, 'Libres')}
+    <div class="warn" hidden></div>
+    <button class="main wide">Rellenar</button>
+    <div class="bar"><button type="button" data-a="unrot">Quitar rotación entre esas fechas</button><button type="button" data-a="close">Cerrar</button></div></form>`;
+  const form = dlg.querySelector('form');
+  const v = n => form.elements[n].value;
+  const done = () => { persist(); dlg.close(); month = v('start').slice(0, 7); renderCal(); };
+  form.onsubmit = e => {
+    e.preventDefault();
+    const blocks = [0, 1, 2].map(i => ({ count: +v('n' + i), segments: i < 2 ? [{ start: v('s' + i), end: v('e' + i) }] : [] }));
+    const error = blocks.filter(b => b.count && b.segments.length).map(b => validateDay({ date: v('start'), segments: b.segments })).find(Boolean)
+      ?? (v('until') < v('start') ? 'La fecha final es anterior a la inicial.' : null);
+    if (error) { const w = dlg.querySelector('.warn'); w.textContent = error; w.hidden = false; return; }
+    Object.assign(state.days, rotate(state.days, { start: v('start'), until: v('until'), blocks }));
+    done();
+  };
+  dlg.onclick = e => {
+    const a = e.target.dataset?.a;
+    if (a === 'close') dlg.close();
+    if (a === 'unrot') {
+      for (const [d, day] of Object.entries(state.days)) if (day.rot && d >= v('start') && d <= v('until')) delete state.days[d];
+      done();
+    }
+  };
+  dlg.showModal();
 }
 
 function renderRes() {
@@ -235,9 +270,10 @@ $('#q').addEventListener('input', renderSearch);
 const renders = { cal: renderCal, res: renderRes, con: renderSearch, per: renderPer };
 let tab = 'cal';
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-date],[data-m]');
+  const t = e.target.closest('[data-tab],[data-date],[data-m],[data-rot]');
   if (!t) return;
   if (t.dataset.date) return openDay(t.dataset.date);
+  if ('rot' in t.dataset) return openRotation();
   if (t.dataset.m) { month = shift(month, +t.dataset.m); return renders[tab](); }
   tab = t.dataset.tab;
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b === t);
