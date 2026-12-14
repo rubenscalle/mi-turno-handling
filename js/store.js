@@ -1,3 +1,5 @@
+import { REGIONS } from './holidays.js';
+
 const KEY = 'miturno';
 const empty = () => ({ version: 1, profile: { group: 'aux', level: 0, contract: 'completo', shiftCount: null, fixed: {}, alias: '' }, days: {}, overrides: {} });
 const time = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -8,7 +10,8 @@ const optional = (x, test) => x === undefined || test(x);
 
 function validDay(key, d) {
   return /^\d{4}-\d{2}-\d{2}$/.test(key) && isObj(d) && d.date === key &&
-    Array.isArray(d.segments) && d.segments.length >= 1 && d.segments.length <= 2 &&
+    Array.isArray(d.segments) && d.segments.length <= 2 &&
+    (d.type === undefined ? d.segments.length >= 1 : ['libre', 'vacaciones'].includes(d.type) && d.segments.length === 0) &&
     d.segments.every(x => isObj(x) && time.test(x.start) && time.test(x.end)) &&
     ['holiday', 'holidayNext'].every(k => optional(d[k], v => typeof v === 'boolean')) &&
     ['extraMin', 'perentoriaMin', 'perentoriaNocheMin'].every(k => optional(d[k], amount));
@@ -20,6 +23,11 @@ function check(s) {
   const profile = { ...empty().profile, ...s.profile };
   const ok = ['aux', 'admin', 'tec'].includes(profile.group) && [0, 1, 2, 3, 4, 5, 6].includes(profile.level) &&
     ['completo', 'parcial'].includes(profile.contract) && (profile.shiftCount === null || amount(profile.shiftCount)) &&
+    optional(profile.region, v => REGIONS.some(([id]) => id === v)) &&
+    optional(profile.local, v => Array.isArray(v) && v.every(x => /^\d{4}-\d{2}-\d{2}$/.test(x))) &&
+    optional(profile.jornada, v => v === null || (amount(v) && v <= 100)) &&
+    optional(profile.previousHours, o => isObj(o) && Object.values(o).every(amount)) &&
+    optional(profile.productivity, o => isObj(o) && Object.values(o).every(v => [0, 30, 70, 100].includes(v))) &&
     isObj(profile.fixed) && Object.values(profile.fixed).every(v => typeof v === 'boolean') &&
     Object.entries(s.days).every(([k, d]) => validDay(k, d)) &&
     Object.entries(s.overrides ?? {}).every(([year, o]) => /^\d{4}$/.test(year) && isObj(o) && Object.values(o).every(amount));

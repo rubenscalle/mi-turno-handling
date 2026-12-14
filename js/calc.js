@@ -51,6 +51,15 @@ export function dayUnits(day) {
 
 const cents = x => Math.round(x * 100);
 
+// Jornada anual (art. 31): 1712 h a tiempo completo, en proporción a tiempo parcial.
+export const annualHours = ({ contract, jornada }) => contract !== 'parcial' ? 1712 : jornada ? cents(17.12 * jornada) / 100 : null;
+
+const shiftMinutes = day => intervals(day).reduce((m, [from, to]) => m + to - from, 0);
+
+// Horas de turno apuntadas en el año hasta una fecha; los turnos futuros aún no cuentan.
+export const yearMinutes = (days, year, upTo) =>
+  days.filter(d => d.date.startsWith(year) && d.date <= upTo && d.segments?.length).reduce((a, d) => a + shiftMinutes(d), 0);
+
 export function monthSummary(days, month, profile, overrides = {}) {
   const f = profile.fixed ?? {};
   if (f.turnicidad && f.irregular) throw new Error('Turnicidad y jornada irregular no se cobran a la vez (art. 26.10).');
@@ -83,7 +92,8 @@ export function monthSummary(days, month, profile, overrides = {}) {
   hours('extra', 'Horas extraordinarias', sum.extra, t.extra[profile.group][profile.level], 'art. 36');
   hours('perentoria', 'Horas perentorias', sum.perentoria, t.perentoria[profile.group][profile.level], 'art. 36');
   hours('perentoriaNoche', 'Horas perentorias nocturnas', sum.perentoriaNoche, (cents(t.perentoria[profile.group][profile.level]) + cents(t.nocheEnPerentoria)) / 100, 'art. 36 y 26.1');
-  if (list.length) {
+  // los fijos del mes se cobran también de vacaciones
+  if (list.length || days.some(d => d.date.startsWith(month) && d.type === 'vacaciones')) {
     if (f.turnicidad) {
       const shifts = profile.shiftCount ?? new Set(list.map(d => d.segments.map(s => s.start + '-' + s.end).join('+'))).size;
       if (shifts >= 2) add('turnicidad', `Turnicidad (${shifts} turnos)`, 1, 'mes', cents(t.turnos[Math.min(shifts, 5)]), 'art. 26.11',
@@ -94,13 +104,34 @@ export function monthSummary(days, month, profile, overrides = {}) {
         profile.contract === 'parcial' && key !== 'irregular' ? 'A tiempo parcial se cobra en proporción a tu jornada: ajusta el importe en Perfil' : undefined);
     }
   }
+  // art. 26.15: depende de haber hecho las funciones ese mes, así que exige turnos
+  if (f.multitask && list.length) add('multitask', 'Plus multi-tasking', 1, 'mes', cents(t.multitask), 'art. 26.15');
+  // art. 26.14: trimestral; se apunta en el último mes del trimestre y se cobra al mes siguiente
+  const pct = /-(03|06|09|12)$/.test(month) ? profile.productivity?.[month] : 0;
+  if (pct) add('productividad', `Productividad trimestral (${pct} %)`, 1, 'trimestre', Math.round(cents(t.productividad) * pct / 100), 'art. 26.14');
   if (year === 2026) {
     const seen = { noche: 1, festivo: 1, domingo: 1, madrugue: 1, transporte: 1, manutencion: 1, supervision: 1 };
     if (profile.group === 'aux' && profile.level === 4) seen.perentoria = seen.perentoriaNoche = 1;
     const shifts = lines.find(l => l.id === 'turnicidad');
     if (shifts && !/\((2|3) turnos\)/.test(shifts.label)) delete seen.turnicidad; else seen.turnicidad = 1;
+    if (pct === 70) seen.productividad = 1;
     for (const l of lines) if (!seen[l.id] && !l.note) l.note = 'Importe de 2025: aún sin confirmar para 2026';
   }
-  const workedMin = list.reduce((a, d) => a + intervals(d).reduce((m, [from, to]) => m + to - from, 0), 0);
+  const workedMin = list.reduce((a, d) => a + shiftMinutes(d), 0);
   return { workedMin, workedDays: list.length, lines, total: lines.reduce((a, l) => a + cents(l.amount), 0) / 100, tarifaYear: year, fallback };
+}
+
+// Art. 37: variables de enero a diciembre / 11 / 30 = valor del día; se cobra en marzo del año siguiente.
+// Contrastado con el recibo "variables vacaciones 2025": cuentan noche, festivo, domingo y madrugue.
+// Fraccionada no apareció en ese año: se incluye por ser también un plus por horario (sin confirmar).
+const VACATION_IDS = ['noche', 'festivo', 'domingo', 'madrugue', 'fraccionada'];
+export function vacationPay(days, year, profile, overrides = {}) {
+  const count = days.filter(d => d.date.startsWith(year) && d.type === 'vacaciones').length;
+  let base = 0;
+  for (let m = 1; m <= 12; m++) {
+    for (const l of monthSummary(days, `${year}-${String(m).padStart(2, '0')}`, { ...profile, fixed: {} }, overrides).lines) {
+      if (VACATION_IDS.includes(l.id)) base += cents(l.amount);
+    }
+  }
+  return { days: count, base: base / 100, perDay: Math.round(base / 330) / 100, total: Math.round(base * count / 330) / 100 };
 }

@@ -1,7 +1,8 @@
-import { monthSummary, validateDay } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay } from './calc.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
 import { tarifaFor } from './tarifas.js';
+import { withHolidays, REGIONS, MALAGA } from './holidays.js';
 
 const store = createStore(localStorage);
 let state = store.load();
@@ -14,14 +15,28 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const euro = n => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 const num = n => n.toLocaleString('es-ES', { maximumFractionDigits: 2 });
 const plural = (unit, qty) => unit === 'h' || qty === 1 ? unit : unit === 'mes' ? 'meses' : unit + 's';
+const allDays = () => Object.values(state.days).map(d => withHolidays(d, state.profile));
 // solo los horarios apuntados: las horas extra y perentorias van aparte, en sus líneas
 const worked = s => `${num(s.workedMin / 60)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}`;
-const monthHours = () => monthSummary(Object.values(state.days), month, { ...state.profile, fixed: {} }, state.overrides);
+const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixed: {} }, state.overrides);
+const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
+const countOff = type => Object.values(state.days).filter(d => d.date.startsWith(month) && d.type === type).length;
 const monthName = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
 const shift = (m, d) => { const [y, mm] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mm - 1 + d, 1)); return t.toISOString().slice(0, 7); };
 const persist = () => store.save(state);
 
 const monthBar = () => `<div class="bar"><button data-m="-1" aria-label="Mes anterior">‹</button><h2>${monthName(month)}</h2><button data-m="1" aria-label="Mes siguiente">›</button></div>`;
+
+function yearCard() {
+  const year = month.slice(0, 4);
+  const previous = state.profile.previousHours?.[year] ?? 0;
+  const done = Math.round((yearMinutes(Object.values(state.days), year, today) / 60 + previous) * 100) / 100;
+  const target = annualHours(state.profile);
+  const left = target === null ? null : Math.round((target - done) * 100) / 100;
+  const rest = left === null ? 'Pon tu porcentaje de jornada en Perfil para saber cuántas faltan.'
+    : left > 0 ? `Te faltan <b>${num(left)} h</b> de ${num(target)} h.` : `Has cumplido las ${num(target)} h${left < 0 ? ` y llevas ${num(-left)} h de más` : ''}.`;
+  return `<div class="card"><div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las vacaciones no suman: la jornada anual ya las descuenta.</small></div>`;
+}
 
 function renderCal() {
   const [y, m] = month.split('-').map(Number);
@@ -31,37 +46,50 @@ function renderCal() {
   for (let i = 1; i <= count; i++) {
     const date = `${month}-${String(i).padStart(2, '0')}`;
     const day = state.days[date];
-    cells += `<button data-date="${date}" class="${day ? 'work' : ''} ${day?.holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${(day?.segments ?? []).map(s => `<i>${s.start}</i><i>${s.end}</i>`).join('')}</button>`;
+    const { holiday } = withHolidays(day ?? { date }, state.profile);
+    cells += `<button data-date="${date}" class="${day ? day.type ?? 'work' : ''} ${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${day?.type ? `<i>${OFF[day.type]}</i>` : (day?.segments ?? []).map(s => `<i>${s.start}</i><i>${s.end}</i>`).join('')}</button>`;
   }
-  $('#tab-cal').innerHTML = monthBar() + `<div class="grid">${cells}</div><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo.</p>`;
+  $('#tab-cal').innerHTML = monthBar() + `<div class="grid">${cells}</div><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p>`;
 }
 
 function renderRes() {
   let body;
   try {
-    const s = monthSummary(Object.values(state.days), month, state.profile, state.overrides);
+    const s = monthSummary(allDays(), month, state.profile, state.overrides);
     body = (s.fallback ? `<div class="warn">No hay tarifas de ${month.slice(0, 4)}: se usan las de ${s.tarifaYear}. Comprueba los importes en Perfil.</div>` : '') +
       (s.lines.length ? `<div class="card row"><span>Horas del mes</span><b>${worked(s)}</b></div><div class="card row hero"><span>Total variables<br><small>bruto</small></span><span class="total">${euro(s.total)}</span></div>` + s.lines.map(l => `<div class="card"><div class="row"><b>${esc(l.label)}</b><b>${euro(l.amount)}</b></div>
         <small>${num(l.qty)} ${plural(l.unit, l.qty)} · ${esc(l.article)}</small>${l.note ? `<div class="warn">${esc(l.note)}</div>` : ''}</div>`).join('')
         : '<p>No hay turnos apuntados este mes.</p>') +
       '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); turnicidad, supervisión y otros fijos, en la del propio mes. No incluye salario base, IRPF ni descuentos. Orientativo.</p>';
+    const v = vacationPay(allDays(), month.slice(0, 4), state.profile, state.overrides);
+    if (v.days) body += `<div class="card"><div class="row"><b>Variable en vacaciones ${month.slice(0, 4)}</b><b>${euro(v.total)}</b></div>
+      <small>${v.days} ${v.days === 1 ? 'día' : 'días'} × ${euro(v.perDay)} · art. 37</small>
+      <div class="warn">Estimación: pluses por horario del año apuntados (${euro(v.base)}) entre 11 meses y entre 30. Se cobra en la nómina de marzo de ${+month.slice(0, 4) + 1} y no está en el total de arriba.</div></div>`;
   } catch (e) { body = `<div class="warn">${esc(e.message)}</div>`; }
+  const quarter = { '03': 1, '06': 2, '09': 3, '12': 4 }[month.slice(5)];
+  if (quarter) {
+    const current = state.profile.productivity?.[month] ?? 0;
+    body += `<div class="card"><label>Plus de productividad del ${quarter}º trimestre (art. 26.14)<select id="prod">${[[0, 'No lo he cobrado / no lo sé'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [100, 'Completo (100 %)']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
+  }
   $('#tab-res').innerHTML = monthBar() + body;
 }
 
 function openDay(date) {
   const day = state.days[date];
+  const { holiday, holidayNext } = withHolidays(day ?? { date }, state.profile);
   // los turnos más recientes, sin repetir: un toque los rellena y guarda
-  const recent = [...new Map(Object.values(state.days).sort((a, b) => b.date.localeCompare(a.date))
+  const recent = [...new Map(Object.values(state.days).filter(d => d.segments.length).sort((a, b) => b.date.localeCompare(a.date))
     .map(d => [d.segments.map(s => `${s.start}–${s.end}`).join(' + '), d.segments])).entries()].slice(0, 4);
   const seg = i => day?.segments[i] ?? { start: '', end: '' };
   const dlg = $('#editor');
   const pair = (i, title) => `<div class="pair"><label>${title}: entrada<input type="time" name="s${i}" value="${seg(i).start}"></label><label>salida<input type="time" name="e${i}" value="${seg(i).end}"></label></div>`;
   dlg.innerHTML = `<form><h2>${new Date(date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
     ${recent.length ? `<div class="chips">${recent.map(([label], i) => `<button type="button" data-shift="${i}">${label}</button>`).join('')}</div>` : ''}
+    <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button></div>
+    <label>Libre o vacaciones hasta el día (opcional)<input type="date" name="until" min="${date}"></label>
     ${pair(0, 'Turno')}<details ${day?.segments[1] ? 'open' : ''}><summary>Jornada fraccionada (2º tramo)</summary>${pair(1, '2º tramo')}</details>
-    <label><input type="checkbox" name="holiday" ${day?.holiday ? 'checked' : ''}> Es festivo</label>
-    <label><input type="checkbox" name="holidayNext" ${day?.holidayNext ? 'checked' : ''}> El día siguiente es festivo (si sales después de medianoche)</label>
+    <label><input type="checkbox" name="holiday" ${holiday ? 'checked' : ''}> Es festivo</label>
+    <label><input type="checkbox" name="holidayNext" ${holidayNext ? 'checked' : ''}> El día siguiente es festivo (si sales después de medianoche)</label>
     <div class="pair"><label>Horas extra<input type="number" name="extra" min="0" max="12" step="0.01" value="${+((day?.extraMin ?? 0) / 60).toFixed(2)}"></label>
     <label>Horas perentorias<input type="number" name="per" min="0" max="12" step="0.01" value="${+((day?.perentoriaMin ?? 0) / 60).toFixed(2)}"></label>
     <label>Perentorias nocturnas<input type="number" name="pern" min="0" max="12" step="0.01" value="${+((day?.perentoriaNocheMin ?? 0) / 60).toFixed(2)}"></label></div>
@@ -77,6 +105,8 @@ function openDay(date) {
       extraMin: +v('extra') * 60, perentoriaMin: +v('per') * 60, perentoriaNocheMin: +v('pern') * 60,
       segments: [0, 1].map(i => ({ start: v('s' + i), end: v('e' + i) })).filter(s => s.start || s.end),
     };
+    const auto = withHolidays({ date }, state.profile);
+    if (next.holiday !== auto.holiday || next.holidayNext !== auto.holidayNext) next.holidayManual = true;
     const error = validateDay(next);
     if (error) { const w = dlg.querySelector('.warn'); w.textContent = error; w.hidden = false; return; }
     state.days[date] = next; persist(); dlg.close(); renderCal();
@@ -85,6 +115,15 @@ function openDay(date) {
     const a = e.target.dataset?.a;
     if (a === 'close') dlg.close();
     if (a === 'del') { delete state.days[date]; persist(); dlg.close(); renderCal(); }
+    const off = e.target.dataset?.off;
+    if (off) {
+      const until = form.elements.until.value;
+      for (let d = date; d === date || d <= until; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) {
+        // en un rango no se pisan los turnos ya apuntados
+        if (d === date || !state.days[d]?.segments.length) state.days[d] = { date: d, type: off, segments: [] };
+      }
+      persist(); dlg.close(); renderCal();
+    }
     const chosen = e.target.dataset?.shift;
     if (chosen !== undefined) {
       const segments = recent[+chosen][1];
@@ -95,8 +134,10 @@ function openDay(date) {
   dlg.showModal();
 }
 
-const RATES = [['noche', 'Nocturnidad (€/h)'], ['festivo', 'Festivo (€/h)'], ['domingo', 'Domingo (€/h)'], ['madrugue', 'Madrugue (€/día)'], ['transporte', 'Transporte (€/día)'], ['manutencion', 'Manutención (€/día)'], ['supervision', 'Supervisión (€/mes)'], ['jefatura', 'Jefatura (€/mes)'], ['ftp', 'FTP (€/mes)'], ['irregular', 'Jornada irregular (€/mes)']];
-const FIXED = [['turnicidad', 'Turnicidad (trabajo a turnos)'], ['supervision', 'Supervisión'], ['jefatura', 'Agente jefe / jefatura'], ['ftp', 'Plus FTP'], ['irregular', 'Jornada irregular']];
+const RATES = [['noche', 'Nocturnidad (€/h)'], ['festivo', 'Festivo (€/h)'], ['domingo', 'Domingo (€/h)'], ['madrugue', 'Madrugue (€/día)'], ['transporte', 'Transporte (€/día)'], ['manutencion', 'Manutención (€/día)'], ['supervision', 'Supervisión (€/mes)'], ['productividad', 'Productividad completa (€/trimestre)'], ['multitask', 'Multi-tasking (€/mes)'], ['jefatura', 'Jefatura (€/mes)'], ['ftp', 'FTP (€/mes)'], ['irregular', 'Jornada irregular (€/mes)']];
+const FIXED = [['turnicidad', 'Turnicidad (trabajo a turnos)'], ['supervision', 'Supervisión'], ['jefatura', 'Agente jefe / jefatura'], ['multitask', 'Multi-tasking (rampa u operaciones, con funciones extra)'], ['ftp', 'Plus FTP'], ['irregular', 'Jornada irregular']];
+
+const local = () => state.profile.local ?? MALAGA;
 
 function renderPer(message = '') {
   const p = state.profile;
@@ -107,8 +148,19 @@ function renderPer(message = '') {
     <label>Grupo<select name="group">${opt('aux', 'Servicios auxiliares', p.group)}${opt('admin', 'Administrativos', p.group)}${opt('tec', 'Técnicos gestores', p.group)}</select></label>
     <label>Nivel<select name="level">${['Entrada', 2, 3, 4, 5, 6, 7].map((n, i) => opt(i, n, p.level)).join('')}</select></label>
     <label>Contrato<select name="contract">${opt('completo', 'Tiempo completo', p.contract)}${opt('parcial', 'Tiempo parcial', p.contract)}</select></label>
+    ${p.contract === 'parcial' ? `<label>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>` : ''}
+    <div class="row"><span>Horas al año<br><small>art. 31</small></span><b>${annualHours(p) === null ? 'Pon tu porcentaje' : `${num(annualHours(p))} h`}</b></div>
+    <label>Horas de ${month.slice(0, 4)} que no están en el calendario (anteriores, bajas, permisos)<input name="previous" type="number" inputmode="decimal" min="0" max="2000" step="0.01" value="${p.previousHours?.[month.slice(0, 4)] ?? ''}"></label>
     <label>Turnos distintos al mes (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>
     ${FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('')}
+  </div>
+  <div class="card"><h2>Festivos</h2>
+    <label>Comunidad<select name="region">${REGIONS.map(([id, l]) => opt(id, l, p.region ?? 'andalucia')).join('')}</select></label>
+    <p class="mut">Festivos locales (los dos de tu municipio). Toca uno para quitarlo.</p>
+    ${local().length ? `<div class="chips">${local().map(d => `<button type="button" data-local="${d}">${new Date(d + 'T12:00:00').toLocaleDateString('es-ES')} ✕</button>`).join('')}</div>` : '<p class="mut">Ninguno.</p>'}
+    <label>Añadir festivo local<input type="date" name="addLocal"></label>
+    ${(p.region ?? 'andalucia') === 'andalucia' ? '<button type="button" id="malaga">Poner los de Málaga capital</button>' : ''}
+    <p class="mut">Nacionales y de comunidad de 2026 y 2027 según el BOE. No incluye los propios de cada isla ni del Valle de Arán.</p>
   </div>
   <details class="card"><summary>Importes de ${year} (cambia los que no coincidan)</summary>${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
@@ -123,6 +175,15 @@ $('#tab-per').addEventListener('change', async e => {
     catch (err) { renderPer(err.message); }
     return;
   }
+  if (el.name === 'region') {
+    // los locales de Málaga no tienen sentido fuera de Andalucía
+    if (el.value !== 'andalucia' && local().join() === MALAGA.join()) state.profile.local = [];
+    state.profile.region = el.value; persist(); renderPer(); return;
+  }
+  if (el.name === 'addLocal') {
+    if (el.value) { state.profile.local = [...new Set([...local(), el.value])].sort(); persist(); renderPer(); }
+    return;
+  }
   const [group, key] = el.name.split('.');
   if (group === 'fixed') state.profile.fixed[key] = el.checked;
   else if (group === 'rate') {
@@ -132,16 +193,27 @@ $('#tab-per').addEventListener('change', async e => {
   }
   else if (group === 'level') state.profile.level = +el.value;
   else if (group === 'shiftCount') state.profile.shiftCount = el.value === '' ? null : +el.value;
+  else if (group === 'jornada') state.profile.jornada = el.value === '' ? null : Math.min(100, Math.max(0, +el.value));
+  else if (group === 'previous') (state.profile.previousHours ??= {})[month.slice(0, 4)] = Math.max(0, +el.value);
   else state.profile[group] = el.value;
   persist();
+  if (group === 'jornada' || group === 'contract') renderPer();
 });
 $('#tab-per').addEventListener('click', e => {
+  const gone = e.target.dataset.local;
+  if (gone) { state.profile.local = local().filter(d => d !== gone); persist(); renderPer(); }
+  if (e.target.id === 'malaga') { state.profile.local = [...MALAGA]; persist(); renderPer(); }
   if (e.target.id === 'reset') { state.overrides = {}; persist(); renderPer('Importes restaurados.'); }
   if (e.target.id === 'export') {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([store.exportText()], { type: 'application/json' }));
     a.download = 'mi-turno-copia.json'; a.click(); URL.revokeObjectURL(a.href);
   }
+});
+
+$('#tab-res').addEventListener('change', e => {
+  if (e.target.id !== 'prod') return;
+  (state.profile.productivity ??= {})[month] = +e.target.value; persist(); renderRes();
 });
 
 const DOCS = { azul: 'Convenio Azul Handling', sector: 'Convenio del sector handling', revision2026: 'Revisión salarial 2026 (sector)', sentencia: 'Sentencia 16/2026' };
