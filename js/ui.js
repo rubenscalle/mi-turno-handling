@@ -2,6 +2,7 @@ import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, paysl
 import { createStore } from './store.js';
 import { search } from './search.js';
 import { rotate, markRange } from './rotation.js';
+import { readRoster, importDays } from './roster-pdf.js';
 import { tarifaFor } from './tarifas.js';
 import { withHolidays, REGIONS, MALAGA } from './holidays.js';
 
@@ -68,8 +69,75 @@ function renderCal() {
     const { holiday } = withHolidays(day ?? { date }, state.profile);
     cells += `<button data-date="${date}" class="${day ? day.type ?? day.tag ?? 'work' : ''} ${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${day?.type ? `<i>${OFF[day.type]}</i>` : (day?.segments ?? []).map(s => `<i>${s.start}</i><i>${s.end}</i>`).join('')}</button>`;
   }
-  $('#tab-cal').innerHTML = monthBar() + backupCard() + (notice ? `<div class="warn">${esc(notice)}</div>` : '') + `<div class="grid">${cells}</div><button class="main wide" data-rot>Rellenar con una rotación</button><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p><p class="legend">${Object.entries({ ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p>`;
+  $('#tab-cal').innerHTML = monthBar() + backupCard() + (notice ? `<div class="warn">${esc(notice)}</div>` : '') + `<div class="grid">${cells}</div><button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p><p class="legend">${Object.entries({ ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p>`;
   notice = '';
+}
+
+function openImport() {
+  const dlg = $('#editor');
+  dlg.innerHTML = `<form><h2>Importar cuadrante</h2>
+    <p class="mut">El PDF se lee en este móvil y no se envía a ningún sitio.</p>
+    <label>PDF del cuadrante<input type="file" name="file" accept="application/pdf,.pdf" required></label>
+    <label>Tus apellidos (o nombre), como salen en el cuadrante<input name="who" required value="${esc(state.profile.alias ?? '')}"></label>
+    <label>Año<input type="number" name="year" min="2020" max="2100" required value="${month.slice(0, 4)}"></label>
+    <div class="warn" hidden></div>
+    <button class="main wide">Leer PDF</button>
+    <div id="preview"></div>
+    <div class="bar"><button type="button" data-a="close">Cerrar</button></div></form>`;
+  const form = dlg.querySelector('form');
+  const warn = text => { const w = dlg.querySelector('.warn'); w.textContent = text; w.hidden = !text; };
+  let found, target;
+  const show = i => {
+    const match = found.matches[i];
+    const r = importDays(state.days, target, match.days);
+    const list = Object.values(r.set);
+    const shifts = list.filter(d => !d.type);
+    const hours = Math.round(yearMinutes(shifts, target.slice(0, 4), '9999') / 60 * 100) / 100;
+    const marks = Object.entries(TAGS).map(([k, l]) => [l, shifts.filter(d => d.tag === k).length]).filter(([, n]) => n);
+    // el total impreso cuenta todas las casillas con horario, también las de vacaciones
+    const printed = Math.round(yearMinutes(match.days.filter(d => d.start).map(d => ({ date: `${target}-01`, segments: [d] })), target.slice(0, 4), '9999') / 60 * 100) / 100;
+    const unknown = match.days.filter(d => d.mark === '?' && d.start).map(d => d.day);
+    $('#preview').innerHTML = `${found.matches.length > 1 ? `<label>¿Quién eres?<select id="who">${found.matches.map((m, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>` : `<p><b>${esc(match.name)}</b></p>`}
+      <p>${monthName(target)}: <b>${shifts.length} turnos</b> (${num(hours)} h) y ${list.length - shifts.length} de vacaciones.</p>
+      ${match.total !== null && Math.abs(match.total - printed) > 0.01 ? `<div class="warn">El PDF dice ${num(match.total)} h en tu fila y he leído ${num(printed)} h: revísalo.</div>` : ''}
+      ${marks.map(([l, n]) => `<div class="row"><span>${esc(l)}</span><span>${n}</span></div>`).join('')}
+      ${unknown.length ? `<div class="warn">Color no reconocido los días ${unknown.join(', ')}: se cargan como turno normal, márcalos a mano.</div>` : ''}
+      ${r.replaced || r.remove.length ? `<div class="warn">Se sustituyen ${r.replaced} días que ya tenías${r.remove.length ? ` y se quitan ${r.remove.length} de una importación anterior` : ''}.</div>` : ''}
+      <button type="button" class="main wide" data-a="load">Cargar en mi calendario</button>`;
+    const pick = $('#who');
+    if (pick) pick.onchange = e => { e.stopPropagation(); show(+pick.value); };
+    dlg.onclick = e => {
+      const a = e.target.dataset?.a;
+      if (a === 'close') dlg.close();
+      if (a !== 'load') return;
+      for (const d of r.remove) delete state.days[d];
+      Object.assign(state.days, r.set);
+      persist(); dlg.close(); month = target;
+      notice = `Cuadrante cargado: ${shifts.length} turnos.`;
+      renderCal();
+    };
+  };
+  dlg.onclick = e => { if (e.target.dataset?.a === 'close') dlg.close(); };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const button = form.querySelector('.main');
+    button.disabled = true; button.textContent = 'Leyendo…';
+    $('#preview').innerHTML = ''; warn('');
+    try {
+      const who = form.elements.who.value.trim();
+      found = await readRoster(new Uint8Array(await form.elements.file.files[0].arrayBuffer()), who);
+      if (!found.matches.length) warn('No encuentro ese nombre con turnos en este PDF.');
+      else {
+        state.profile.alias = who; persist();
+        target = `${form.elements.year.value}-${String(found.month).padStart(2, '0')}`;
+        show(0);
+      }
+    } catch (err) {
+      warn(`No he podido leer el PDF. ${err.message}`);
+    }
+    button.disabled = false; button.textContent = 'Leer PDF';
+  };
+  dlg.showModal();
 }
 
 function openRotation() {
@@ -329,10 +397,11 @@ $('#q').addEventListener('input', renderSearch);
 const renders = { cal: renderCal, res: renderRes, con: renderSearch, per: renderPer };
 let tab = 'cal';
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-date],[data-m],[data-rot],[data-backup]');
+  const t = e.target.closest('[data-tab],[data-date],[data-m],[data-rot],[data-imp],[data-backup]');
   if (!t) return;
   if (t.dataset.date) return openDay(t.dataset.date);
   if ('rot' in t.dataset) return openRotation();
+  if ('imp' in t.dataset) return openImport();
   if ('backup' in t.dataset) { backupNow(); return renderCal(); }
   if (t.dataset.m) { month = shift(month, +t.dataset.m); return renders[tab](); }
   tab = t.dataset.tab;

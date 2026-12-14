@@ -3,7 +3,7 @@ const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 const DAY = /^(\d{1,2})[./](\d{1,2})$/;
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
-function header(pages) {
+export function header(pages) {
   for (const p of pages) {
     const found = p.items.map(i => [DAY.exec(i.str.trim()), i]).filter(([m]) => m);
     if (found.length >= 25) return { month: +found[0][0][2], cols: found.map(([m, i]) => ({ day: +m[1], x: i.x })) };
@@ -34,7 +34,9 @@ export function parseRoster(pages, query) {
       const exact = words.filter(w => tokens.includes(w)).length;
       const mine = times.filter(t => rows.every(o => Math.abs(t.y - row.y) <= Math.abs(t.y - o.y)) && Math.abs(t.y - row.y) < 12);
       const shifts = cols.map(c => {
-        const cell = mine.filter(t => Math.abs(t.x - c.x) < width / 2).sort((a, b) => a.y - b.y);
+        let cell = mine.filter(t => Math.abs(t.x - c.x) < width / 2).sort((a, b) => a.y - b.y);
+        // según el lector de PDF, asoma una hora de la fila vecina: se queda con las pegadas a esta
+        if (cell.length > 2) cell = cell.filter(t => Math.abs(t.y - row.y) < 9);
         if (cell.length !== 2) return null;
         const hhmm = s => s.trim().padStart(5, '0');
         return { day: c.day, start: hhmm(cell[0].str), end: hhmm(cell[1].str), x: cell[0].x, y: cell[0].y };
