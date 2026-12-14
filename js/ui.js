@@ -300,6 +300,8 @@ const FIXED = [['turnicidad', 'Turnicidad (trabajo a turnos)'], ['supervision', 
 
 const local = () => state.profile.local ?? MALAGA;
 
+function renderPerOpen() { renderPer(); $('#fest').open = true; }
+
 function renderPer(message = '') {
   const p = state.profile;
   const { tarifa, year } = tarifaFor(+month.slice(0, 4), state.overrides);
@@ -315,19 +317,16 @@ function renderPer(message = '') {
     <label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <label>Turnos distintos al mes (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>
     ${FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('')}
-    <p class="mut">Turnicidad en ${year}, según turnos distintos al mes (art. 26.11):</p>
-    ${[2, 3, 4, 5].map(n => `<div class="row"><span>${n === 5 ? '5 o más' : n} turnos</span><b>${euro(tarifa.turnos[n])}</b></div>`).join('')}
-    ${year === 2026 ? '<p class="mut">En 2026, los de 4 y 5 turnos son los de 2025: sin confirmar.</p>' : ''}
   </div>
-  <div class="card"><h2>Festivos</h2>
+  <details class="card" id="fest"><summary>Festivos de otro sitio (por defecto, Málaga)</summary>
     <label>Comunidad<select name="region">${REGIONS.map(([id, l]) => opt(id, l, p.region ?? 'andalucia')).join('')}</select></label>
     <p class="mut">Festivos locales (los dos de tu municipio). Toca uno para quitarlo.</p>
     ${local().length ? `<div class="chips">${local().map(d => `<button type="button" data-local="${d}">${new Date(d + 'T12:00:00').toLocaleDateString('es-ES')} ✕</button>`).join('')}</div>` : '<p class="mut">Ninguno.</p>'}
     <label>Añadir festivo local<input type="date" name="addLocal"></label>
     ${(p.region ?? 'andalucia') === 'andalucia' ? '<button type="button" id="malaga">Poner los de Málaga capital</button>' : ''}
     <p class="mut">Nacionales y de comunidad de 2026 y 2027 según el BOE. No incluye los propios de cada isla ni del Valle de Arán.</p>
-  </div>
-  <details class="card"><summary>Importes de ${year} (cambia los que no coincidan)</summary>${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
+  </details>
+  <details class="card"><summary>Importes de ${year} (cambia los que no coincidan)</summary>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11). Los importes de 4 y 5 turnos son los de 2025: sin confirmar.</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
   <div class="card"><h2>Copia de seguridad</h2><p class="mut">Tus datos solo están en este móvil. Instala la app en la pantalla de inicio y guarda una copia de vez en cuando.</p>
     <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import" accept=".json,application/json"></label></div>`;
@@ -343,10 +342,10 @@ $('#tab-per').addEventListener('change', async e => {
   if (el.name === 'region') {
     // los locales de Málaga no tienen sentido fuera de Andalucía
     if (el.value !== 'andalucia' && local().join() === MALAGA.join()) state.profile.local = [];
-    state.profile.region = el.value; persist(); renderPer(); return;
+    state.profile.region = el.value; persist(); renderPerOpen(); return;
   }
   if (el.name === 'addLocal') {
-    if (el.value) { state.profile.local = [...new Set([...local(), el.value])].sort(); persist(); renderPer(); }
+    if (el.value) { state.profile.local = [...new Set([...local(), el.value])].sort(); persist(); renderPerOpen(); }
     return;
   }
   const [group, key] = el.name.split('.');
@@ -367,8 +366,8 @@ $('#tab-per').addEventListener('change', async e => {
 });
 $('#tab-per').addEventListener('click', e => {
   const gone = e.target.dataset.local;
-  if (gone) { state.profile.local = local().filter(d => d !== gone); persist(); renderPer(); }
-  if (e.target.id === 'malaga') { state.profile.local = [...MALAGA]; persist(); renderPer(); }
+  if (gone) { state.profile.local = local().filter(d => d !== gone); persist(); renderPerOpen(); }
+  if (e.target.id === 'malaga') { state.profile.local = [...MALAGA]; persist(); renderPerOpen(); }
   if (e.target.id === 'reset') { state.overrides = {}; persist(); renderPer('Importes restaurados.'); }
   if (e.target.id === 'export') backupNow();
 });
