@@ -58,7 +58,7 @@ const shiftMinutes = day => intervals(day).reduce((m, [from, to]) => m + to - fr
 
 // Marcas del cuadrante: con baja o permiso no hay pluses pero las horas cuentan; con falta o suspensión, ni una cosa ni otra.
 const UNPAID = ['falta', 'suspension'];
-const ABSENT = ['baja', 'accidente', 'permiso', 'justificada', ...UNPAID];
+const ABSENT = ['baja', 'accidente', 'permiso', ...UNPAID];
 
 // Horas de turno apuntadas en el año hasta una fecha; los turnos futuros aún no cuentan.
 export const yearMinutes = (days, year, upTo) =>

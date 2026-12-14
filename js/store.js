@@ -13,10 +13,13 @@ function validDay(key, d) {
     Array.isArray(d.segments) && d.segments.length <= 2 &&
     (d.type === undefined ? d.segments.length >= 1 : ['libre', 'vacaciones'].includes(d.type) && d.segments.length === 0) &&
     d.segments.every(x => isObj(x) && time.test(x.start) && time.test(x.end)) &&
-    optional(d.tag, v => d.type === undefined && ['justificada', 'falta', 'baja', 'accidente', 'permiso', 'sindical', 'suspension', 'cambio', 'arco', 'formacion'].includes(v)) &&
+    optional(d.tag, v => d.type === undefined && ['tarde', 'falta', 'baja', 'accidente', 'permiso', 'sindical', 'suspension', 'cambio', 'arco', 'formacion'].includes(v)) &&
     ['holiday', 'holidayNext'].every(k => optional(d[k], v => typeof v === 'boolean')) &&
     ['extraMin', 'perentoriaMin', 'perentoriaNocheMin'].every(k => optional(d[k], amount));
 }
+
+// la marca marrón se llamó 'justificada' por error: es una llegada tarde
+const migrate = s => { for (const d of Object.values(s?.days ?? {})) if (d?.tag === 'justificada') d.tag = 'tarde'; return s; };
 
 function check(s) {
   const bad = new Error('El archivo no es una copia válida de Mi Turno.');
@@ -39,7 +42,7 @@ function check(s) {
 }
 
 export function createStore(storage) {
-  const load = () => { const raw = storage.getItem(KEY); return raw ? JSON.parse(raw) : empty(); };
+  const load = () => { const raw = storage.getItem(KEY); return raw ? migrate(JSON.parse(raw)) : empty(); };
   const save = state => storage.setItem(KEY, JSON.stringify(state));
   return {
     load, save,
@@ -47,7 +50,7 @@ export function createStore(storage) {
     importText(text) {
       let data;
       try { data = JSON.parse(text); } catch { throw new Error('El archivo no es una copia válida de Mi Turno.'); }
-      save(check(data));
+      save(check(migrate(data)));
     },
   };
 }
