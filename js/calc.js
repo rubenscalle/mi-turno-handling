@@ -101,5 +101,6 @@ export function monthSummary(days, month, profile, overrides = {}) {
     if (shifts && !/\((2|3) turnos\)/.test(shifts.label)) delete seen.turnicidad; else seen.turnicidad = 1;
     for (const l of lines) if (!seen[l.id] && !l.note) l.note = 'Importe de 2025: aún sin confirmar para 2026';
   }
-  return { lines, total: lines.reduce((a, l) => a + cents(l.amount), 0) / 100, tarifaYear: year, fallback };
+  const workedMin = list.reduce((a, d) => a + intervals(d).reduce((m, [from, to]) => m + to - from, 0), 0);
+  return { workedMin, workedDays: list.length, lines, total: lines.reduce((a, l) => a + cents(l.amount), 0) / 100, tarifaYear: year, fallback };
 }

@@ -14,6 +14,9 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const euro = n => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 const num = n => n.toLocaleString('es-ES', { maximumFractionDigits: 2 });
 const plural = (unit, qty) => unit === 'h' || qty === 1 ? unit : unit === 'mes' ? 'meses' : unit + 's';
+// solo los horarios apuntados: las horas extra y perentorias van aparte, en sus líneas
+const worked = s => `${num(s.workedMin / 60)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}`;
+const monthHours = () => monthSummary(Object.values(state.days), month, { ...state.profile, fixed: {} }, state.overrides);
 const monthName = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
 const shift = (m, d) => { const [y, mm] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mm - 1 + d, 1)); return t.toISOString().slice(0, 7); };
 const persist = () => store.save(state);
@@ -30,7 +33,7 @@ function renderCal() {
     const day = state.days[date];
     cells += `<button data-date="${date}" class="${day ? 'work' : ''} ${day?.holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${(day?.segments ?? []).map(s => `<i>${s.start}</i><i>${s.end}</i>`).join('')}</button>`;
   }
-  $('#tab-cal').innerHTML = monthBar() + `<div class="grid">${cells}</div><p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo.</p>`;
+  $('#tab-cal').innerHTML = monthBar() + `<div class="grid">${cells}</div><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo.</p>`;
 }
 
 function renderRes() {
@@ -38,7 +41,7 @@ function renderRes() {
   try {
     const s = monthSummary(Object.values(state.days), month, state.profile, state.overrides);
     body = (s.fallback ? `<div class="warn">No hay tarifas de ${month.slice(0, 4)}: se usan las de ${s.tarifaYear}. Comprueba los importes en Perfil.</div>` : '') +
-      (s.lines.length ? `<div class="card row hero"><span>Total variables<br><small>bruto</small></span><span class="total">${euro(s.total)}</span></div>` + s.lines.map(l => `<div class="card"><div class="row"><b>${esc(l.label)}</b><b>${euro(l.amount)}</b></div>
+      (s.lines.length ? `<div class="card row"><span>Horas del mes</span><b>${worked(s)}</b></div><div class="card row hero"><span>Total variables<br><small>bruto</small></span><span class="total">${euro(s.total)}</span></div>` + s.lines.map(l => `<div class="card"><div class="row"><b>${esc(l.label)}</b><b>${euro(l.amount)}</b></div>
         <small>${num(l.qty)} ${plural(l.unit, l.qty)} · ${esc(l.article)}</small>${l.note ? `<div class="warn">${esc(l.note)}</div>` : ''}</div>`).join('')
         : '<p>No hay turnos apuntados este mes.</p>') +
       '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); turnicidad, supervisión y otros fijos, en la del propio mes. No incluye salario base, IRPF ni descuentos. Orientativo.</p>';
