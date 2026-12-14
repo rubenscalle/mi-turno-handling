@@ -21,7 +21,7 @@ const allDays = () => Object.values(state.days).map(d => withHolidays(d, state.p
 const worked = s => `${num(s.workedMin / 60)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}`;
 const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixed: {} }, state.overrides);
 const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
-const TAGS = { falta: 'Falta no justificada', baja: 'Baja IT', accidente: 'Baja accidente laboral', permiso: 'Permiso retribuido / paternidad / maternidad',
+const TAGS = { falta: 'Falta no justificada', baja: 'Baja IT', accidente: 'Baja accidente laboral', justificada: 'Baja justificada', permiso: 'Permiso retribuido / paternidad / maternidad',
   sindical: 'Crédito sindical', suspension: 'Fin de contrato / suspensión', cambio: 'Cambio de turno / libre por cómputo', arco: 'Arco ad hoc', formacion: 'Formación' };
 const countOff = type => Object.values(state.days).filter(d => d.date.startsWith(month) && d.type === type).length;
 const monthName = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
