@@ -20,6 +20,7 @@ const allDays = () => Object.values(state.days).map(d => withHolidays(d, state.p
 const worked = s => `${num(s.workedMin / 60)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}`;
 const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixed: {} }, state.overrides);
 const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
+const TAGS = { sindical: 'Crédito sindical', formacion: 'Formación', cambio: 'Cambio de turno' };
 const countOff = type => Object.values(state.days).filter(d => d.date.startsWith(month) && d.type === type).length;
 const monthName = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
 const shift = (m, d) => { const [y, mm] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mm - 1 + d, 1)); return t.toISOString().slice(0, 7); };
@@ -47,9 +48,9 @@ function renderCal() {
     const date = `${month}-${String(i).padStart(2, '0')}`;
     const day = state.days[date];
     const { holiday } = withHolidays(day ?? { date }, state.profile);
-    cells += `<button data-date="${date}" class="${day ? day.type ?? 'work' : ''} ${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${day?.type ? `<i>${OFF[day.type]}</i>` : (day?.segments ?? []).map(s => `<i>${s.start}</i><i>${s.end}</i>`).join('')}</button>`;
+    cells += `<button data-date="${date}" class="${day ? day.type ?? day.tag ?? 'work' : ''} ${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${day?.type ? `<i>${OFF[day.type]}</i>` : (day?.segments ?? []).map(s => `<i>${s.start}</i><i>${s.end}</i>`).join('')}</button>`;
   }
-  $('#tab-cal').innerHTML = monthBar() + `<div class="grid">${cells}</div><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p>`;
+  $('#tab-cal').innerHTML = monthBar() + `<div class="grid">${cells}</div><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p><p class="legend">${Object.entries({ ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p>`;
 }
 
 function renderRes() {
@@ -88,6 +89,7 @@ function openDay(date) {
     <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button></div>
     <label>Libre o vacaciones hasta el día (opcional)<input type="date" name="until" min="${date}"></label>
     ${pair(0, 'Turno')}<details ${day?.segments[1] ? 'open' : ''}><summary>Jornada fraccionada (2º tramo)</summary>${pair(1, '2º tramo')}</details>
+    <label>Marca del turno<select name="tag"><option value="">Ninguna</option>${Object.entries(TAGS).map(([k, l]) => `<option value="${k}" ${day?.tag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label><input type="checkbox" name="holiday" ${holiday ? 'checked' : ''}> Es festivo</label>
     <label><input type="checkbox" name="holidayNext" ${holidayNext ? 'checked' : ''}> El día siguiente es festivo (si sales después de medianoche)</label>
     <div class="pair"><label>Horas extra<input type="number" name="extra" min="0" max="12" step="0.01" value="${+((day?.extraMin ?? 0) / 60).toFixed(2)}"></label>
@@ -105,6 +107,7 @@ function openDay(date) {
       extraMin: +v('extra') * 60, perentoriaMin: +v('per') * 60, perentoriaNocheMin: +v('pern') * 60,
       segments: [0, 1].map(i => ({ start: v('s' + i), end: v('e' + i) })).filter(s => s.start || s.end),
     };
+    if (v('tag')) next.tag = v('tag');
     const auto = withHolidays({ date }, state.profile);
     if (next.holiday !== auto.holiday || next.holidayNext !== auto.holidayNext) next.holidayManual = true;
     const error = validateDay(next);
