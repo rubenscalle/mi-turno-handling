@@ -219,14 +219,14 @@ $('#tab-res').addEventListener('change', e => {
   (state.profile.productivity ??= {})[month] = +e.target.value; persist(); renderRes();
 });
 
-const DOCS = { azul: 'Convenio Azul Handling', sector: 'Convenio del sector handling', revision2026: 'Revisión salarial 2026 (sector)', sentencia: 'Sentencia 16/2026' };
+const DOCS = { azul: 'Convenio Azul Handling', sector: 'Convenio del sector handling', revision2026: 'Revisión salarial 2026 (sector)', sentencia: 'Sentencia 16/2026', estatuto: 'Estatuto de los Trabajadores' };
 let articles;
 async function renderSearch() {
   const q = $('#q').value;
   try { articles ??= await (await fetch('data/convenios.json')).json(); }
   catch { $('#results').textContent = 'No se han podido cargar los convenios.'; return; }
   const found = search(articles, q);
-  $('#results').innerHTML = !q.trim() ? '<p class="mut">Escribe una palabra. Incluye el convenio de Azul, el del sector, la revisión de 2026 y la sentencia.</p>'
+  $('#results').innerHTML = !q.trim() ? '<p class="mut">Escribe una palabra. Incluye el convenio de Azul, el del sector, la revisión de 2026, la sentencia y el Estatuto de los Trabajadores.</p>'
     : found.length ? found.slice(0, 40).map(a => `<details class="card"><summary>${a.art ? `Art. ${a.art} · ` : ''}${esc(a.title)}<br><small>${DOCS[a.doc]}</small></summary>
       ${a.flag ? `<div class="warn">${esc(a.flag)}</div>` : ''}<pre>${esc(a.text)}</pre></details>`).join('') : '<p>Sin resultados.</p>';
 }
