@@ -21,7 +21,8 @@ const allDays = () => Object.values(state.days).map(d => withHolidays(d, state.p
 const worked = s => `${num(s.workedMin / 60)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}`;
 const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixed: {} }, state.overrides);
 const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
-const TAGS = { sindical: 'Crédito sindical', formacion: 'Formación', cambio: 'Cambio de turno' };
+const TAGS = { falta: 'Falta no justificada', baja: 'Baja IT', accidente: 'Baja accidente laboral', permiso: 'Permiso retribuido / paternidad / maternidad',
+  sindical: 'Crédito sindical', suspension: 'Fin de contrato / suspensión', cambio: 'Cambio de turno / libre por cómputo', arco: 'Arco ad hoc', formacion: 'Formación' };
 const countOff = type => Object.values(state.days).filter(d => d.date.startsWith(month) && d.type === type).length;
 const monthName = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
 const shift = (m, d) => { const [y, mm] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mm - 1 + d, 1)); return t.toISOString().slice(0, 7); };
@@ -37,7 +38,7 @@ function yearCard() {
   const left = target === null ? null : Math.round((target - done) * 100) / 100;
   const rest = left === null ? 'Pon tu porcentaje de jornada en Perfil para saber cuántas faltan.'
     : left > 0 ? `Te faltan <b>${num(left)} h</b> de ${num(target)} h.` : `Has cumplido las ${num(target)} h${left < 0 ? ` y llevas ${num(-left)} h de más` : ''}.`;
-  return `<div class="card"><div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las vacaciones no suman: la jornada anual ya las descuenta.</small></div>`;
+  return `<div class="card"><div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small></div>`;
 }
 
 function renderCal() {

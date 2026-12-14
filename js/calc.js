@@ -56,16 +56,20 @@ export const annualHours = ({ contract, jornada }) => contract !== 'parcial' ? 1
 
 const shiftMinutes = day => intervals(day).reduce((m, [from, to]) => m + to - from, 0);
 
+// Marcas del cuadrante: con baja o permiso no hay pluses pero las horas cuentan; con falta o suspensión, ni una cosa ni otra.
+const UNPAID = ['falta', 'suspension'];
+const ABSENT = ['baja', 'accidente', 'permiso', ...UNPAID];
+
 // Horas de turno apuntadas en el año hasta una fecha; los turnos futuros aún no cuentan.
 export const yearMinutes = (days, year, upTo) =>
-  days.filter(d => d.date.startsWith(year) && d.date <= upTo && d.segments?.length).reduce((a, d) => a + shiftMinutes(d), 0);
+  days.filter(d => d.date.startsWith(year) && d.date <= upTo && d.segments?.length && !UNPAID.includes(d.tag)).reduce((a, d) => a + shiftMinutes(d), 0);
 
 export function monthSummary(days, month, profile, overrides = {}) {
   const f = profile.fixed ?? {};
   if (f.turnicidad && f.irregular) throw new Error('Turnicidad y jornada irregular no se cobran a la vez (art. 26.10).');
   if (f.turnicidad && f.ftp) throw new Error('Turnicidad y plus FTP no se cobran a la vez (art. 26.11).');
   const { tarifa: t, year, fallback } = tarifaFor(+month.slice(0, 4), overrides);
-  const list = days.filter(d => d.date.startsWith(month) && d.segments?.length);
+  const list = days.filter(d => d.date.startsWith(month) && d.segments?.length && !ABSENT.includes(d.tag));
   const lines = [];
   const add = (id, label, qty, unit, amountCents, article, note) => {
     if (amountCents) lines.push({ id, label, qty, unit, amount: amountCents / 100, article, ...(note && { note }) });
@@ -105,7 +109,7 @@ export function monthSummary(days, month, profile, overrides = {}) {
     }
   }
   // art. 26.15: depende de haber hecho las funciones ese mes, así que exige turnos
-  if (f.multitask && list.length) add('multitask', 'Plus multi-tasking', 1, 'mes', cents(t.multitask), 'art. 26.15');
+  if (f.multitask && list.length && !days.some(d => d.date.startsWith(month) && d.tag === 'falta')) add('multitask', 'Plus multi-tasking', 1, 'mes', cents(t.multitask), 'art. 26.15');
   // art. 26.14: trimestral; se apunta en el último mes del trimestre y se cobra al mes siguiente
   const pct = /-(03|06|09|12)$/.test(month) ? profile.productivity?.[month] : 0;
   if (pct) add('productividad', `Productividad trimestral (${pct} %)`, 1, 'trimestre', Math.round(cents(t.productividad) * pct / 100), 'art. 26.14');

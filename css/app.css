@@ -17,8 +17,9 @@ input[type=search]{width:100%}
 .grid span{text-align:center;font-size:12px;color:var(--mut)}
 .grid button{min-height:58px;padding:3px 1px;font-size:13px;line-height:1.15}
 .grid button b{display:block;font-weight:600}.grid button i{display:block;font-style:normal;font-size:11px}
-.grid button.work{background:var(--hi)}.grid button.libre{background:rgba(46,160,67,.22)}.grid button.vacaciones{background:rgba(255,225,0,.3)}.grid button.fest{border:2px solid #c0392b}
+.grid button.work{background:var(--hi)}.grid button.libre{background:transparent;border-style:dashed}.grid button.vacaciones{background:rgba(255,225,0,.3)}.grid button.fest{border:2px solid #c0392b}
 .grid button.sindical,.legend .sindical{background:rgba(255,125,0,.45)}.grid button.formacion,.legend .formacion{background:rgba(240,0,147,.38)}.grid button.cambio,.legend .cambio{background:rgba(166,166,166,.45)}.legend .vacaciones{background:rgba(255,225,0,.3)}
+.grid button.falta,.legend .falta{background:rgba(220,40,40,.6)}.grid button.baja,.legend .baja{background:rgba(135,60,190,.6)}.grid button.accidente,.legend .accidente{background:rgba(30,160,60,.55)}.grid button.permiso,.legend .permiso{background:rgba(40,110,235,.55)}.grid button.suspension,.legend .suspension{background:#000;color:#fff}.grid button.arco,.legend .arco{background:rgba(255,185,215,.35)}
 .legend{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}.legend span{padding:2px 8px;border-radius:6px}
 .grid button.today b{text-decoration:underline;text-underline-offset:3px;color:var(--acc)}
 .wide{width:100%;margin:12px 0 8px}
