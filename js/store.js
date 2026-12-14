@@ -1,0 +1,42 @@
+const KEY = 'miturno';
+const empty = () => ({ version: 1, profile: { group: 'aux', level: 0, contract: 'completo', shiftCount: null, fixed: {}, alias: '' }, days: {}, overrides: {} });
+const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const amount = x => Number.isFinite(x) && x >= 0;
+const optional = (x, test) => x === undefined || test(x);
+
+function validDay(key, d) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) && isObj(d) && d.date === key &&
+    Array.isArray(d.segments) && d.segments.length >= 1 && d.segments.length <= 2 &&
+    d.segments.every(x => isObj(x) && time.test(x.start) && time.test(x.end)) &&
+    ['holiday', 'holidayNext'].every(k => optional(d[k], v => typeof v === 'boolean')) &&
+    ['extraMin', 'perentoriaMin', 'perentoriaNocheMin'].every(k => optional(d[k], amount));
+}
+
+function check(s) {
+  const bad = new Error('El archivo no es una copia válida de Mi Turno.');
+  if (!isObj(s) || s.version !== 1 || !isObj(s.profile) || !isObj(s.days) || !optional(s.overrides, isObj)) throw bad;
+  const profile = { ...empty().profile, ...s.profile };
+  const ok = ['aux', 'admin', 'tec'].includes(profile.group) && [0, 1, 2, 3, 4, 5, 6].includes(profile.level) &&
+    ['completo', 'parcial'].includes(profile.contract) && (profile.shiftCount === null || amount(profile.shiftCount)) &&
+    isObj(profile.fixed) && Object.values(profile.fixed).every(v => typeof v === 'boolean') &&
+    Object.entries(s.days).every(([k, d]) => validDay(k, d)) &&
+    Object.entries(s.overrides ?? {}).every(([year, o]) => /^\d{4}$/.test(year) && isObj(o) && Object.values(o).every(amount));
+  if (!ok) throw bad;
+  return { version: 1, profile, days: s.days, overrides: s.overrides ?? {} };
+}
+
+export function createStore(storage) {
+  const load = () => { const raw = storage.getItem(KEY); return raw ? JSON.parse(raw) : empty(); };
+  const save = state => storage.setItem(KEY, JSON.stringify(state));
+  return {
+    load, save,
+    exportText: () => JSON.stringify(load()),
+    importText(text) {
+      let data;
+      try { data = JSON.parse(text); } catch { throw new Error('El archivo no es una copia válida de Mi Turno.'); }
+      save(check(data));
+    },
+  };
+}

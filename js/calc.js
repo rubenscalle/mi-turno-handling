@@ -1,0 +1,105 @@
+import { tarifaFor } from './tarifas.js';
+
+const mins = t => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(t ?? ''); return m ? +m[1] * 60 + +m[2] : NaN; };
+const isSunday = (date, offset) => { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + offset)).getUTCDay() === 0; };
+
+// Tramos en minutos desde las 00:00 del día de entrada (horas de reloj).
+// Un segundo tramo que empieza antes que el primero es del día siguiente.
+function intervals(day) {
+  let first;
+  return day.segments.map(({ start, end }) => {
+    let a = mins(start), b = mins(end);
+    if (first === undefined) first = a; else if (a < first) a += 1440;
+    while (b <= a) b += 1440;
+    return [a, b];
+  });
+}
+
+export function validateDay(day) {
+  const s = day.segments ?? [];
+  if (s.length < 1 || s.length > 2) return 'Pon uno o dos tramos.';
+  if (s.some(x => isNaN(mins(x.start)) || isNaN(mins(x.end)))) return 'Hay una hora vacía o mal escrita.';
+  if (s.some(x => x.start === x.end)) return 'La entrada y la salida no pueden ser iguales.';
+  if (s.length === 2) {
+    const [[a0, e0], [a1, e1]] = intervals(day);
+    const nextDay = a1 >= 1440;
+    if (a1 < e0 || e1 > a0 + 1440 || (nextDay && a1 - e0 > 480)) return 'Los dos tramos se solapan o están desordenados.';
+  }
+  return null;
+}
+
+export function dayUnits(day) {
+  const iv = intervals(day);
+  let nightMin = 0, holidayMin = 0, sundayMin = 0;
+  for (const [a, b] of iv) for (let t = a; t < b; t++) {
+    const clock = t % 1440;
+    if (clock >= 1320 || clock < 360) nightMin++;
+    const offset = Math.floor(t / 1440);
+    if (isSunday(day.date, offset)) sundayMin++;
+    else if (offset ? day.holidayNext : day.holiday) holidayMin++;
+  }
+  const covers = (a, b, from, to) => [0, 1440].some(o => a <= from + o && b >= to + o);
+  const gap = iv.length === 2 ? iv[1][0] - iv[0][1] : 0;
+  return {
+    nightMin, holidayMin, sundayMin,
+    madrugue: iv.length > 0 && iv[0][0] >= 120 && iv[0][0] <= 415,
+    transporte: iv.length > 0,
+    manutencion: iv.some(([a, b]) => b - a >= 360 && (covers(a, b, 840, 960) || covers(a, b, 1260, 1380))),
+    splitTier: gap <= 0 ? null : gap <= 240 ? 0 : gap <= 420 ? 1 : 2,
+  };
+}
+
+const cents = x => Math.round(x * 100);
+
+export function monthSummary(days, month, profile, overrides = {}) {
+  const f = profile.fixed ?? {};
+  if (f.turnicidad && f.irregular) throw new Error('Turnicidad y jornada irregular no se cobran a la vez (art. 26.10).');
+  if (f.turnicidad && f.ftp) throw new Error('Turnicidad y plus FTP no se cobran a la vez (art. 26.11).');
+  const { tarifa: t, year, fallback } = tarifaFor(+month.slice(0, 4), overrides);
+  const list = days.filter(d => d.date.startsWith(month) && d.segments?.length);
+  const lines = [];
+  const add = (id, label, qty, unit, amountCents, article, note) => {
+    if (amountCents) lines.push({ id, label, qty, unit, amount: amountCents / 100, article, ...(note && { note }) });
+  };
+  const sum = { nightMin: 0, holidayMin: 0, sundayMin: 0, madrugue: 0, transporte: 0, manutencion: 0, extra: 0, perentoria: 0, perentoriaNoche: 0, split: [0, 0, 0] };
+  for (const d of list) {
+    const u = dayUnits(d);
+    for (const k of ['nightMin', 'holidayMin', 'sundayMin', 'madrugue', 'transporte', 'manutencion']) sum[k] += Number(u[k]);
+    if (u.splitTier !== null) sum.split[u.splitTier]++;
+    sum.extra += d.extraMin || 0;
+    sum.perentoria += d.perentoriaMin || 0;
+    sum.perentoriaNoche += d.perentoriaNocheMin || 0;
+  }
+  const hours = (id, label, min, price, article) => add(id, label, min / 60, 'h', Math.round(min * cents(price) / 60), article);
+  const perDay = (id, label, n, price) => add(id, label, n, 'día', n * cents(price), 'art. 26');
+  hours('noche', 'Nocturnidad', sum.nightMin, t.noche, 'art. 26.1');
+  hours('festivo', 'Festivo', sum.holidayMin, t.festivo, 'art. 26.4');
+  hours('domingo', 'Domingo', sum.sundayMin, t.domingo, 'art. 26.5');
+  perDay('madrugue', 'Madrugue', sum.madrugue, t.madrugue);
+  perDay('transporte', 'Transporte', sum.transporte, t.transporte);
+  perDay('manutencion', 'Manutención', sum.manutencion, t.manutencion);
+  const n = sum.split[0] + sum.split[1] + sum.split[2];
+  add('fraccionada', 'Jornada fraccionada', n, 'día', sum.split.reduce((acc, c, i) => acc + c * cents(t.fraccionada[i]), 0), 'art. 26.6', 'Tramo según la interrupción: interpretación por confirmar');
+  hours('extra', 'Horas extraordinarias', sum.extra, t.extra[profile.group][profile.level], 'art. 36');
+  hours('perentoria', 'Horas perentorias', sum.perentoria, t.perentoria[profile.group][profile.level], 'art. 36');
+  hours('perentoriaNoche', 'Horas perentorias nocturnas', sum.perentoriaNoche, (cents(t.perentoria[profile.group][profile.level]) + cents(t.nocheEnPerentoria)) / 100, 'art. 36 y 26.1');
+  if (list.length) {
+    if (f.turnicidad) {
+      const shifts = profile.shiftCount ?? new Set(list.map(d => d.segments.map(s => s.start + '-' + s.end).join('+'))).size;
+      if (shifts >= 2) add('turnicidad', `Turnicidad (${shifts} turnos)`, 1, 'mes', cents(t.turnos[Math.min(shifts, 5)]), 'art. 26.11',
+        profile.contract === 'parcial' ? 'Sin confirmar: el art. 33 limita los turnos a tiempo completo y la sentencia 16/2026 anuló esa expresión en el art. 26' : undefined);
+    }
+    for (const [key, label, article] of [['supervision', 'Supervisión', 'art. 26.12'], ['jefatura', 'Agente jefe / jefatura', 'art. 26.12'], ['ftp', 'Plus FTP', 'art. 26.13'], ['irregular', 'Jornada irregular', 'art. 26.10']]) {
+      if (f[key]) add(key, label, 1, 'mes', cents(t[key]), article,
+        profile.contract === 'parcial' && key !== 'irregular' ? 'A tiempo parcial se cobra en proporción a tu jornada: ajusta el importe en Perfil' : undefined);
+    }
+  }
+  if (year === 2026) {
+    const seen = { noche: 1, festivo: 1, domingo: 1, madrugue: 1, transporte: 1, manutencion: 1, supervision: 1 };
+    if (profile.group === 'aux' && profile.level === 4) seen.perentoria = seen.perentoriaNoche = 1;
+    const shifts = lines.find(l => l.id === 'turnicidad');
+    if (shifts && !/\((2|3) turnos\)/.test(shifts.label)) delete seen.turnicidad; else seen.turnicidad = 1;
+    for (const l of lines) if (!seen[l.id] && !l.note) l.note = 'Importe de 2025: aún sin confirmar para 2026';
+  }
+  return { lines, total: lines.reduce((a, l) => a + cents(l.amount), 0) / 100, tarifaYear: year, fallback };
+}

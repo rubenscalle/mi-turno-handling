@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mi Turno Handling</title>
+<meta name="theme-color" content="#12355b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header><h1>Mi Turno Handling</h1><small>No es una app oficial</small></header>
+<main>
+  <section id="tab-cal"></section>
+  <section id="tab-res" hidden></section>
+  <section id="tab-con" hidden>
+    <input id="q" type="search" placeholder="Buscar en los convenios (ej. nocturnidad)" aria-label="Buscar en los convenios">
+    <div id="results"></div>
+  </section>
+  <section id="tab-per" hidden></section>
+</main>
+<dialog id="editor"></dialog>
+<nav>
+  <button data-tab="cal" class="on">Calendario</button>
+  <button data-tab="res">Resumen</button>
+  <button data-tab="con">Convenios</button>
+  <button data-tab="per">Perfil</button>
+</nav>
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>
