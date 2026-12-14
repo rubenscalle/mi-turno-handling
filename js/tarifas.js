@@ -30,5 +30,7 @@ export function tarifaFor(year, overrides = {}) {
   const years = Object.keys(TARIFAS).map(Number).sort((a, b) => a - b);
   const found = years.filter(y => y <= year).pop() ?? years[0];
   const tarifa = { ...structuredClone(TARIFAS[found]), ...overrides[found] };
+  // las correcciones a mano son números sueltos: turnos2..turnos5
+  for (const n of [2, 3, 4, 5]) tarifa.turnos[n] = tarifa[`turnos${n}`] ??= tarifa.turnos[n];
   return { tarifa, year: found, fallback: found !== year };
 }

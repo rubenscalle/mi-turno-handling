@@ -1,7 +1,7 @@
-import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, payslip, yearSummary } from './calc.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
-import { rotate } from './rotation.js';
+import { rotate, markRange } from './rotation.js';
 import { tarifaFor } from './tarifas.js';
 import { withHolidays, REGIONS, MALAGA } from './holidays.js';
 
@@ -41,6 +41,22 @@ function yearCard() {
   return `<div class="card"><div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small></div>`;
 }
 
+// la fecha de la última copia va en su propia clave: no forma parte de los datos
+const BACKUP = 'miturno-backup';
+function backupNow() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([store.exportText()], { type: 'application/json' }));
+  a.download = 'mi-turno-copia.json'; a.click(); URL.revokeObjectURL(a.href);
+  localStorage.setItem(BACKUP, today);
+}
+function backupCard() {
+  if (!Object.keys(state.days).length) return '';
+  const last = localStorage.getItem(BACKUP);
+  if (last && (new Date(today) - new Date(last)) / 864e5 <= 30) return '';
+  return `<div class="warn">${last ? 'Hace más de 30 días de tu última copia de seguridad.' : 'Aún no has guardado ninguna copia de seguridad.'} Tus datos solo están en este móvil.<button class="wide" data-backup>Guardar copia ahora</button></div>`;
+}
+let notice = '';
+
 function renderCal() {
   const [y, m] = month.split('-').map(Number);
   const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
@@ -52,7 +68,8 @@ function renderCal() {
     const { holiday } = withHolidays(day ?? { date }, state.profile);
     cells += `<button data-date="${date}" class="${day ? day.type ?? day.tag ?? 'work' : ''} ${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${day?.type ? `<i>${OFF[day.type]}</i>` : (day?.segments ?? []).map(s => `<i>${s.start}</i><i>${s.end}</i>`).join('')}</button>`;
   }
-  $('#tab-cal').innerHTML = monthBar() + `<div class="grid">${cells}</div><button class="main wide" data-rot>Rellenar con una rotación</button><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p><p class="legend">${Object.entries({ ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p>`;
+  $('#tab-cal').innerHTML = monthBar() + backupCard() + (notice ? `<div class="warn">${esc(notice)}</div>` : '') + `<div class="grid">${cells}</div><button class="main wide" data-rot>Rellenar con una rotación</button><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p><p class="legend">${Object.entries({ ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p>`;
+  notice = '';
 }
 
 function openRotation() {
@@ -89,6 +106,27 @@ function openRotation() {
   dlg.showModal();
 }
 
+function payslipCard() {
+  const s = payslip(allDays(), month, state.profile, state.overrides);
+  if (!s.lines.length) return '';
+  return `<details class="card"><summary>Lo que debería venir en la nómina de ${monthName(month)}: <b>${euro(s.total)}</b></summary>
+    ${s.lines.map(l => `<div class="row"><span>${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}</span><b>${euro(l.amount)}</b></div>`).join('')}
+    <p class="mut">Pluses por horario, multi-tasking y productividad: de ${monthName(s.prev)}. Supervisión y otros fijos: del propio mes. El mes de la turnicidad está sin confirmar. No incluye salario base, IRPF ni descuentos.</p></details>`;
+}
+function yearSummaryCard() {
+  const year = month.slice(0, 4);
+  const s = yearSummary(allDays(), year, state.profile, state.overrides);
+  if (!s.months.length) return '';
+  const short = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long' });
+  return `<details class="card"><summary>Resumen del año ${year}</summary>
+    ${s.months.map(m => `<div class="row"><span>${short(m.month)}</span><span>${num(m.workedMin / 60)} h · <b>${euro(m.total)}</b></span></div>`).join('')}
+    <div class="row"><b>Total</b><b>${num(s.workedMin / 60)} h · ${euro(s.total)}</b></div>
+    <p class="mut">Horas de turnos trabajados (sin bajas ni permisos, con los ya apuntados a futuro) y pluses generados cada mes.</p>
+    ${Object.entries(s.tags).map(([k, t]) => `<div class="row"><span>${esc(TAGS[k] ?? k)}</span><span>${t.days} ${t.days === 1 ? 'día' : 'días'} · ${num(t.min / 60)} h</span></div>`).join('')}
+    <div class="row"><span>Turnos marcados como vacaciones</span><span>${s.vacationMarked}</span></div>
+    ${s.tags.sindical ? '<p class="mut">Las horas de cada marca son las del turno entero marcado.</p>' : ''}</details>`;
+}
+
 function renderRes() {
   let body;
   try {
@@ -97,7 +135,7 @@ function renderRes() {
       (s.lines.length ? `<div class="card row"><span>Horas del mes</span><b>${worked(s)}</b></div><div class="card row hero"><span>Total variables<br><small>bruto</small></span><span class="total">${euro(s.total)}</span></div>` + s.lines.map(l => `<div class="card"><div class="row"><b>${esc(l.label)}</b><b>${euro(l.amount)}</b></div>
         <small>${num(l.qty)} ${plural(l.unit, l.qty)} · ${esc(l.article)}</small>${l.note ? `<div class="warn">${esc(l.note)}</div>` : ''}</div>`).join('')
         : '<p>No hay turnos apuntados este mes.</p>') +
-      '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); turnicidad, supervisión y otros fijos, en la del propio mes. No incluye salario base, IRPF ni descuentos. Orientativo.</p>';
+      '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); supervisión y otros fijos, en la del propio mes (el mes de la turnicidad, sin confirmar). No incluye salario base, IRPF ni descuentos. Orientativo.</p>';
     const v = vacationPay(allDays(), month.slice(0, 4), state.profile, state.overrides);
     if (v.base) body += `<div class="card"><div class="row"><b>Variable en vacaciones ${month.slice(0, 4)}</b><b>${euro(v.total)}</b></div>
       <small>${v.days} días naturales × ${euro(v.perDay)} · art. 37 (cambia los días en Perfil)</small>
@@ -111,6 +149,7 @@ function renderRes() {
   if (state.profile.fixed.supervision || state.profile.fixed.jefatura) {
     body += `<div class="card"><label>Días de salario base de este mes en la nómina (30 si es completo): prorratean la supervisión<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label></div>`;
   }
+  try { body += payslipCard() + yearSummaryCard(); } catch { /* el aviso ya sale arriba */ }
   $('#tab-res').innerHTML = monthBar() + body;
 }
 
@@ -126,9 +165,10 @@ function openDay(date) {
   dlg.innerHTML = `<form><h2>${new Date(date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
     ${recent.length ? `<div class="chips">${recent.map(([label], i) => `<button type="button" data-shift="${i}">${label}</button>`).join('')}</div>` : ''}
     <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button></div>
-    <label>Libre o vacaciones hasta el día (opcional)<input type="date" name="until" min="${date}"></label>
+    <label>Hasta el día (opcional): para libre, vacaciones o la marca<input type="date" name="until" min="${date}"></label>
     ${pair(0, 'Turno')}<details ${day?.segments[1] ? 'open' : ''}><summary>Jornada fraccionada (2º tramo)</summary>${pair(1, '2º tramo')}</details>
     <label>Marca del turno<select name="tag"><option value="">Ninguna</option>${Object.entries(TAGS).map(([k, l]) => `<option value="${k}" ${day?.tag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <button type="button" class="wide" data-a="mark">Poner la marca a los turnos hasta ese día</button>
     <label><input type="checkbox" name="holiday" ${holiday ? 'checked' : ''}> Es festivo</label>
     <label><input type="checkbox" name="holidayNext" ${holidayNext ? 'checked' : ''}> El día siguiente es festivo (si sales después de medianoche)</label>
     <div class="pair"><label>Horas extra<input type="number" name="extra" min="0" max="12" step="0.01" value="${+((day?.extraMin ?? 0) / 60).toFixed(2)}"></label>
@@ -157,6 +197,17 @@ function openDay(date) {
     const a = e.target.dataset?.a;
     if (a === 'close') dlg.close();
     if (a === 'del') { delete state.days[date]; persist(); dlg.close(); renderCal(); }
+    if (a === 'mark') {
+      const until = form.elements.until.value;
+      const warn = text => { const w = dlg.querySelector('.warn'); w.textContent = text; w.hidden = false; w.scrollIntoView({ block: 'nearest' }); };
+      if (!until || until < date) return warn('Pon en «Hasta el día» la última fecha.');
+      const r = markRange(state.days, date, until, form.elements.tag.value);
+      const n = Object.keys(r.days).length;
+      if (!n) return warn('No hay turnos apuntados en esas fechas.');
+      Object.assign(state.days, r.days); persist(); dlg.close();
+      notice = `Marca aplicada a ${n} turnos${r.skipped ? `; ${r.skipped} días sin turno se han dejado igual` : ''}.`;
+      renderCal();
+    }
     const off = e.target.dataset?.off;
     if (off) {
       const until = form.elements.until.value;
@@ -176,7 +227,7 @@ function openDay(date) {
   dlg.showModal();
 }
 
-const RATES = [['noche', 'Nocturnidad (€/h)'], ['festivo', 'Festivo (€/h)'], ['domingo', 'Domingo (€/h)'], ['madrugue', 'Madrugue (€/día)'], ['transporte', 'Transporte (€/día)'], ['manutencion', 'Manutención (€/día)'], ['supervision', 'Supervisión (€/mes)'], ['productividad', 'Productividad completa (€/trimestre)'], ['multitask', 'Multi-tasking (€/mes)'], ['jefatura', 'Jefatura (€/mes)'], ['ftp', 'FTP (€/mes)'], ['irregular', 'Jornada irregular (€/mes)']];
+const RATES = [['turnos2', 'Turnicidad 2 turnos (€/mes)'], ['turnos3', 'Turnicidad 3 turnos (€/mes)'], ['turnos4', 'Turnicidad 4 turnos (€/mes)'], ['turnos5', 'Turnicidad 5 turnos o más (€/mes)'], ['noche', 'Nocturnidad (€/h)'], ['festivo', 'Festivo (€/h)'], ['domingo', 'Domingo (€/h)'], ['madrugue', 'Madrugue (€/día)'], ['transporte', 'Transporte (€/día)'], ['manutencion', 'Manutención (€/día)'], ['supervision', 'Supervisión (€/mes)'], ['productividad', 'Productividad completa (€/trimestre)'], ['multitask', 'Multi-tasking (€/mes)'], ['jefatura', 'Jefatura (€/mes)'], ['ftp', 'FTP (€/mes)'], ['irregular', 'Jornada irregular (€/mes)']];
 const FIXED = [['turnicidad', 'Turnicidad (trabajo a turnos)'], ['supervision', 'Supervisión'], ['jefatura', 'Agente jefe / jefatura'], ['multitask', 'Multi-tasking (rampa u operaciones, con funciones extra)'], ['ftp', 'Plus FTP'], ['irregular', 'Jornada irregular']];
 
 const local = () => state.profile.local ?? MALAGA;
@@ -196,6 +247,9 @@ function renderPer(message = '') {
     <label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <label>Turnos distintos al mes (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>
     ${FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('')}
+    <p class="mut">Turnicidad en ${year}, según turnos distintos al mes (art. 26.11):</p>
+    ${[2, 3, 4, 5].map(n => `<div class="row"><span>${n === 5 ? '5 o más' : n} turnos</span><b>${euro(tarifa.turnos[n])}</b></div>`).join('')}
+    ${year === 2026 ? '<p class="mut">En 2026, los de 4 y 5 turnos son los de 2025: sin confirmar.</p>' : ''}
   </div>
   <div class="card"><h2>Festivos</h2>
     <label>Comunidad<select name="region">${REGIONS.map(([id, l]) => opt(id, l, p.region ?? 'andalucia')).join('')}</select></label>
@@ -214,7 +268,7 @@ function renderPer(message = '') {
 $('#tab-per').addEventListener('change', async e => {
   const el = e.target;
   if (el.id === 'import') {
-    try { store.importText(await el.files[0].text()); state = store.load(); renderPer('Copia restaurada.'); }
+    try { store.importText(await el.files[0].text()); state = store.load(); localStorage.setItem(BACKUP, today); renderPer('Copia restaurada.'); }
     catch (err) { renderPer(err.message); }
     return;
   }
@@ -248,11 +302,7 @@ $('#tab-per').addEventListener('click', e => {
   if (gone) { state.profile.local = local().filter(d => d !== gone); persist(); renderPer(); }
   if (e.target.id === 'malaga') { state.profile.local = [...MALAGA]; persist(); renderPer(); }
   if (e.target.id === 'reset') { state.overrides = {}; persist(); renderPer('Importes restaurados.'); }
-  if (e.target.id === 'export') {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([store.exportText()], { type: 'application/json' }));
-    a.download = 'mi-turno-copia.json'; a.click(); URL.revokeObjectURL(a.href);
-  }
+  if (e.target.id === 'export') backupNow();
 });
 
 $('#tab-res').addEventListener('change', e => {
@@ -279,10 +329,11 @@ $('#q').addEventListener('input', renderSearch);
 const renders = { cal: renderCal, res: renderRes, con: renderSearch, per: renderPer };
 let tab = 'cal';
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-date],[data-m],[data-rot]');
+  const t = e.target.closest('[data-tab],[data-date],[data-m],[data-rot],[data-backup]');
   if (!t) return;
   if (t.dataset.date) return openDay(t.dataset.date);
   if ('rot' in t.dataset) return openRotation();
+  if ('backup' in t.dataset) { backupNow(); return renderCal(); }
   if (t.dataset.m) { month = shift(month, +t.dataset.m); return renders[tab](); }
   tab = t.dataset.tab;
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b === t);

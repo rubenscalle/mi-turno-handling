@@ -64,11 +64,11 @@ const ABSENT = ['baja', 'accidente', 'permiso', ...UNPAID];
 export const yearMinutes = (days, year, upTo) =>
   days.filter(d => d.date.startsWith(year) && d.date <= upTo && d.segments?.length && !UNPAID.includes(d.tag)).reduce((a, d) => a + shiftMinutes(d), 0);
 
-export function monthSummary(days, month, profile, overrides = {}) {
+export function monthSummary(days, month, profile, overrides = {}, rateYear = +month.slice(0, 4)) {
   const f = profile.fixed ?? {};
   if (f.turnicidad && f.irregular) throw new Error('Turnicidad y jornada irregular no se cobran a la vez (art. 26.10).');
   if (f.turnicidad && f.ftp) throw new Error('Turnicidad y plus FTP no se cobran a la vez (art. 26.11).');
-  const { tarifa: t, year, fallback } = tarifaFor(+month.slice(0, 4), overrides);
+  const { tarifa: t, year, fallback } = tarifaFor(rateYear, overrides);
   const list = days.filter(d => d.date.startsWith(month) && d.segments?.length && !ABSENT.includes(d.tag));
   const lines = [];
   const add = (id, label, qty, unit, amountCents, article, note) => {
@@ -141,4 +141,41 @@ export function vacationPay(days, year, profile, overrides = {}) {
     }
   }
   return { days: count, base: base / 100, perDay: Math.round(base / 330) / 100, total: Math.round(base * count / 330) / 100 };
+}
+
+// Lo que se cobra al mes siguiente de generarlo (art. 28 y 26.15); el resto de fijos, en el propio mes.
+const NEXT_MONTH = ['noche', 'festivo', 'domingo', 'madrugue', 'transporte', 'manutencion', 'fraccionada', 'extra', 'perentoria', 'perentoriaNoche', 'multitask', 'productividad'];
+
+export function payslip(days, month, profile, overrides = {}) {
+  const [y, m] = month.split('-').map(Number);
+  const prev = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+  // los variables se pagan con los precios del año de la nómina (enero paga diciembre a precio nuevo)
+  const lines = [
+    ...monthSummary(days, prev, profile, overrides, y).lines.filter(l => NEXT_MONTH.includes(l.id)),
+    ...monthSummary(days, month, profile, overrides).lines.filter(l => !NEXT_MONTH.includes(l.id)),
+  ];
+  if (m === 3) {
+    const v = vacationPay(days, String(y - 1), profile, overrides);
+    if (v.base) lines.push({ id: 'vacaciones', label: `Variable de vacaciones ${y - 1}`, amount: v.total, article: 'art. 37' });
+  }
+  return { prev, lines, total: lines.reduce((a, l) => a + cents(l.amount), 0) / 100 };
+}
+
+export function yearSummary(days, year, profile, overrides = {}) {
+  const mine = days.filter(d => d.date.startsWith(year));
+  const months = [...new Set(mine.filter(d => d.segments?.length).map(d => d.date.slice(0, 7)))].sort().map(month => {
+    const s = monthSummary(days, month, profile, overrides);
+    return { month, workedMin: s.workedMin, total: s.total };
+  });
+  const tags = {};
+  for (const d of mine.filter(d => d.tag)) {
+    const t = tags[d.tag] ??= { days: 0, min: 0 };
+    t.days++; t.min += shiftMinutes(d);
+  }
+  return {
+    months, tags,
+    workedMin: months.reduce((a, m) => a + m.workedMin, 0),
+    total: months.reduce((a, m) => a + cents(m.total), 0) / 100,
+    vacationMarked: mine.filter(d => d.type === 'vacaciones').length,
+  };
 }
