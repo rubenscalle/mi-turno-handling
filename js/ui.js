@@ -19,7 +19,14 @@ const num = n => n.toLocaleString('es-ES', { maximumFractionDigits: 2 });
 const plural = (unit, qty) => unit === 'h' || qty === 1 ? unit : unit === 'mes' ? 'meses' : unit + 's';
 const allDays = () => Object.values(state.days).map(d => withHolidays(d, state.profile));
 // solo los horarios apuntados: las horas extra y perentorias van aparte, en sus líneas
-const worked = s => `${num(s.workedMin / 60)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}`;
+// en el total del mes, cada día de vacaciones suma 8 h retribuidas (no en el cómputo anual, que ya las descuenta)
+const worked = s => {
+  const vac = countOff('vacaciones') * 8;
+  // las de baja IT se enseñan aparte: no entran en el total del mes
+  const sick = yearMinutes(Object.values(state.days).filter(d => d.tag === 'baja'), month, '9999') / 60;
+  const notes = [vac && `${vac} h de vacaciones`, sick && `aparte, ${num(sick)} h de baja IT`].filter(Boolean).join('; ');
+  return `${num(s.workedMin / 60 + vac)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}${notes ? ` (${notes})` : ''}`;
+};
 const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixed: {} }, state.overrides);
 const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
 const TAGS = { falta: 'Falta no justificada', baja: 'Baja IT', accidente: 'Baja accidente laboral', tarde: 'Llegada tarde', permiso: 'Permiso retribuido / paternidad / maternidad',
@@ -44,10 +51,22 @@ function yearCard() {
 
 // la fecha de la última copia va en su propia clave: no forma parte de los datos
 const BACKUP = 'miturno-backup';
-function backupNow() {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([store.exportText()], { type: 'application/json' }));
-  a.download = 'mi-turno-copia.json'; a.click(); URL.revokeObjectURL(a.href);
+const native = window.Capacitor?.isNativePlatform();
+// en la app de Android un enlace de descarga no hace nada: se escribe el archivo y se abre «Compartir»
+async function backupNow() {
+  if (native) {
+    const { Filesystem, Share } = window.Capacitor.Plugins;
+    try {
+      const { uri } = await Filesystem.writeFile({ path: 'mi-turno-copia.json', data: store.exportText(), directory: 'CACHE', encoding: 'utf8' });
+      await Share.share({ files: [uri] });
+    } catch (err) { // si falla o se cancela no cuenta como copia; el fallo se avisa
+      return /cancel/i.test(err?.message) ? '' : 'No se ha podido guardar la copia: ' + (err?.message ?? err);
+    }
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([store.exportText()], { type: 'application/json' }));
+    a.download = 'mi-turno-copia.json'; a.click(); URL.revokeObjectURL(a.href);
+  }
   localStorage.setItem(BACKUP, today);
 }
 function backupCard() {
@@ -329,7 +348,7 @@ function renderPer(message = '') {
   <details class="card"><summary>Importes de ${year} (cambia los que no coincidan)</summary>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11). Los importes de 4 y 5 turnos son los de 2025: sin confirmar.</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
   <div class="card"><h2>Copia de seguridad</h2><p class="mut">Tus datos solo están en este móvil. Instala la app en la pantalla de inicio y guarda una copia de vez en cuando.</p>
-    <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import" accept=".json,application/json"></label></div>`;
+    <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import"${native ? '' : ' accept=".json,application/json"'}></label></div>`;
 }
 
 $('#tab-per').addEventListener('change', async e => {
@@ -369,7 +388,7 @@ $('#tab-per').addEventListener('click', e => {
   if (gone) { state.profile.local = local().filter(d => d !== gone); persist(); renderPerOpen(); }
   if (e.target.id === 'malaga') { state.profile.local = [...MALAGA]; persist(); renderPerOpen(); }
   if (e.target.id === 'reset') { state.overrides = {}; persist(); renderPer('Importes restaurados.'); }
-  if (e.target.id === 'export') backupNow();
+  if (e.target.id === 'export') backupNow().then(msg => { if (msg) renderPer(msg); });
 });
 
 $('#tab-res').addEventListener('change', e => {
@@ -401,7 +420,7 @@ document.addEventListener('click', e => {
   if (t.dataset.date) return openDay(t.dataset.date);
   if ('rot' in t.dataset) return openRotation();
   if ('imp' in t.dataset) return openImport();
-  if ('backup' in t.dataset) { backupNow(); return renderCal(); }
+  if ('backup' in t.dataset) return backupNow().then(msg => { notice = msg ?? ''; renderCal(); });
   if (t.dataset.m) { month = shift(month, +t.dataset.m); return renders[tab](); }
   tab = t.dataset.tab;
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b === t);
@@ -410,4 +429,4 @@ document.addEventListener('click', e => {
 });
 
 renderCal();
-navigator.serviceWorker?.register('sw.js');
+if (!native) navigator.serviceWorker?.register('sw.js');
