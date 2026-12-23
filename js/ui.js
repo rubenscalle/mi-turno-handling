@@ -199,6 +199,7 @@ function payslipCard() {
   catch (e) { return `<div class="warn">${esc(e.message)}</div>`; }
   const row = (label, amount) => `<div class="row"><span>${label}</span><b>${euro(amount)}</b></div>`;
   return `<div class="card"><h2>Prenómina de ${monthName(month)}</h2>
+    ${state.profile.contract === 'parcial' ? `<label>Jornada de ${monthName(month)} (%, la de tu nómina)<input id="jornadames" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${s.jornada}"></label>` : ''}
     <small>Devengos</small>
     ${s.devengos.map(l => row(`${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}`, l.amount)).join('')}
     <div class="row sum"><b>Total devengado</b><b>${euro(s.gross)}</b></div>
@@ -209,7 +210,10 @@ function payslipCard() {
     <label>IRPF de ${monthName(month)} (%, opcional)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${s.irpf ?? ''}"></label>
     ${!s.irpf ? '<small>Sin IRPF: solo se restan las cotizaciones.</small>' : state.profile.irpfMonth?.[month] === undefined ? '<small>Arrastrado de antes: cámbialo si tu nómina de este mes trae otro.</small>' : ''}
     ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base y horas extra, complementarias y perentorias de 2026 de tu grupo estimados a partir de 2025: sin confirmar con una tabla.</div>' : ''}
-    <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>`;
+    <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>${s.extraPay ? `<div class="card"><h2>${s.extraPay.label}</h2><small>Recibo aparte de la nómina</small>
+    ${row('Bruto', s.extraPay.gross)}${s.irpf ? row(`IRPF <small>(${num(s.irpf)} %)</small>`, s.extraPay.irpf) : ''}
+    <div class="row sum"><b>Líquido</b><b>${euro(s.extraPay.net)}</b></div>
+    <p class="mut">Supone el semestre completo. No está sumada en la nómina de arriba.</p></div>` : ''}`;
 }
 const diffText = r => r.diff === null ? '' : r.diff === 0 ? 'Coincide' : `${r.diff > 0 ? 'La nómina trae' : 'En la nómina faltan'} ${euro(Math.abs(r.diff))}${r.diff > 0 ? ' más' : ''}`;
 function comparison() {
@@ -450,6 +454,10 @@ $('#tab-res').addEventListener('change', e => {
   else if (id === 'irpf') {
     const own = state.profile.irpfMonth ??= {};
     if (value === '') delete own[month]; else own[month] = Math.min(60, Math.max(0, +value));
+  }
+  else if (id === 'jornadames') {
+    const own = state.profile.jornadaMonth ??= {};
+    if (value === '') delete own[month]; else own[month] = Math.min(100, Math.max(1, +value));
   }
   else if (id === 'itbase') (state.profile.itBase ??= {})[month] = Math.max(0, +value);
   else return;

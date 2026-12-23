@@ -190,7 +190,10 @@ export function irpfFor(profile, month) {
 export function prenomina(days, month, profile, overrides = {}) {
   const [y, m] = month.split('-').map(Number);
   const { tarifa, year, fallback } = tarifaFor(y, overrides);
-  const share = profile.contract === 'parcial' ? (profile.jornada ?? NaN) / 100 : 1;
+  const part = profile.contract === 'parcial';
+  // con ampliaciones la jornada cambia cada mes: la del mes manda sobre la del contrato
+  const jornada = part ? profile.jornadaMonth?.[month] ?? profile.jornada ?? null : 100;
+  const share = jornada === null ? NaN : jornada / 100;
   if (isNaN(share)) throw new Error('Pon tu porcentaje de jornada en Perfil.');
   const monthly = Math.round(cents(tarifa.base[profile.group][profile.level]) * share / 14);
   const baseDays = profile.baseDays?.[month] ?? 30;
@@ -198,12 +201,10 @@ export function prenomina(days, month, profile, overrides = {}) {
   const pagas = profile.pagas ?? 12;
   const devengos = [{ id: 'base', label: 'Salario base', amount: salary / 100 }];
   if (pagas === 12) devengos.push({ id: 'paga', label: 'Prorrata de pagas extra', amount: Math.round(salary / 6) / 100 });
-  else if (m === 7 || m === 12) devengos.push({ id: 'paga', label: m === 7 ? 'Paga extra de verano' : 'Paga extra de Navidad', amount: monthly / 100 });
   devengos.push(...payslip(days, month, profile, overrides).lines);
   const gross = devengos.reduce((a, l) => a + cents(l.amount), 0);
-  // con 14 pagas se cotiza la prorrata cada mes y la paga no vuelve a cotizar
-  const extraPay = pagas === 14 && (m === 7 || m === 12) ? monthly : 0;
-  const base = gross - extraPay + (pagas === 14 ? Math.round(monthly / 6) : 0);
+  // con 14 pagas se cotiza la prorrata cada mes; la paga va en recibo aparte y solo lleva IRPF
+  const base = gross + (pagas === 14 ? Math.round(monthly / 6) : 0);
   // la base por incapacidad temporal cotiza pero no paga IRPF; la nómina redondea cada base por separado
   const itBase = cents(profile.itBase?.[month] ?? 0);
   const line = (label, rate, on, id, it = 0) => ({ id, label, rate, amount: (Math.round(on * rate / 100) + Math.round(it * rate / 100)) / 100 });
@@ -211,7 +212,14 @@ export function prenomina(days, month, profile, overrides = {}) {
   const irpf = irpfFor(profile, month);
   if (irpf) deducciones.push(line('IRPF', irpf, gross, 'irpf'));
   const deducted = deducciones.reduce((a, l) => a + cents(l.amount), 0);
-  return { irpf, devengos, deducciones, gross: gross / 100, base: (base + itBase) / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
+  let extraPay = null;
+  if (pagas === 14 && (m === 7 || m === 12)) {
+    // la paga es semestral: va con la jornada del contrato, no con la ampliación de un mes
+    const amount = Math.round(cents(tarifa.base[profile.group][profile.level]) * (part ? (profile.jornada ?? jornada) / 100 : 1) / 14);
+    const tax = Math.round(amount * (irpf ?? 0) / 100);
+    extraPay = { label: m === 7 ? 'Paga extra de verano' : 'Paga extra de Navidad', gross: amount / 100, irpf: tax / 100, net: (amount - tax) / 100 };
+  }
+  return { jornada, extraPay, irpf, devengos, deducciones, gross: gross / 100, base: (base + itBase) / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
 }
 
 // Conceptos que pueden venir en la nómina aunque la app no los haya calculado este mes.
