@@ -444,5 +444,60 @@ document.addEventListener('click', e => {
   renders[tab]();
 });
 
+// Datos obligatorios antes de usar la app: sin ellos los cálculos saldrían con valores inventados.
+function openStart(error = '') {
+  const p = state.profile;
+  // quien ya usaba la app ve sus datos puestos; alguien nuevo tiene que elegirlos
+  const used = Object.keys(state.days).length > 0 || p.irpf != null;
+  const select = (name, label, options, current) => `<label>${label}<select name="${name}" required><option value="">Elige…</option>${options.map(([v, l]) => `<option value="${v}" ${String(current) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const dlg = $('#start');
+  dlg.innerHTML = `<form><h2>Antes de empezar</h2>
+    <p class="mut">Todos son obligatorios y salen en tu nómina. Se guardan solo en este móvil y puedes cambiarlos en Perfil.</p>
+    ${error ? `<div class="warn">${esc(error)}</div>` : ''}
+    ${select('group', 'Grupo', [['aux', 'Servicios auxiliares'], ['admin', 'Administrativos'], ['tec', 'Técnicos gestores']], used ? p.group : '')}
+    ${select('level', 'Nivel', ['Entrada', 2, 3, 4, 5, 6, 7].map((n, i) => [i, n]), used ? p.level : '')}
+    ${select('contract', 'Contrato', [['completo', 'Tiempo completo'], ['parcial', 'Tiempo parcial']], used ? p.contract : '')}
+    <label hidden>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>
+    ${select('temporal', 'Duración del contrato', [['no', 'Indefinido'], ['si', 'Temporal']], p.temporal === undefined ? '' : p.temporal ? 'si' : 'no')}
+    ${select('pagas', 'Pagas', [[12, '12 (extras prorrateadas)'], [14, '14 (extras en julio y diciembre)']], p.pagas ?? '')}
+    <label>IRPF (%)<input name="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" required value="${p.irpf ?? ''}"></label>
+    <p class="mut">Pluses fijos: marca solo los que cobres.</p>
+    ${FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('')}
+    <button class="main wide">Guardar y empezar</button>
+    <label>¿Ya tienes una copia de seguridad? Restáurala<input type="file" name="copy"${native ? '' : ' accept=".json,application/json"'}></label></form>`;
+  const form = dlg.querySelector('form');
+  const part = () => {
+    const partial = form.elements.contract.value === 'parcial';
+    form.elements.jornada.closest('label').hidden = !partial;
+    form.elements.jornada.required = partial;
+  };
+  part();
+  form.onchange = async e => {
+    if (e.target.name !== 'copy') return part();
+    try { store.importText(await e.target.files[0].text()); state = store.load(); }
+    catch (err) { return openStart(err.message); }
+    if (state.profile.ready) { dlg.close(); renderCal(); } else openStart();
+  };
+  form.onsubmit = e => {
+    e.preventDefault();
+    const v = name => form.elements[name].value;
+    const fixed = Object.fromEntries(FIXED.map(([k]) => [k, form.elements['fixed.' + k].checked]));
+    if (fixed.turnicidad && (fixed.irregular || fixed.ftp)) {
+      const w = form.querySelector('.warn') ?? form.querySelector('h2').appendChild(Object.assign(document.createElement('div'), { className: 'warn' }));
+      w.textContent = 'La turnicidad no se cobra junto con la jornada irregular ni con el plus FTP (art. 26).';
+      return w.scrollIntoView();
+    }
+    Object.assign(state.profile, { group: v('group'), level: +v('level'), contract: v('contract'), temporal: v('temporal') === 'si',
+      pagas: +v('pagas'), irpf: +v('irpf'), fixed, ready: true });
+    if (v('contract') === 'parcial') state.profile.jornada = +v('jornada');
+    persist(); dlg.close(); renders[tab]();
+  };
+  if (!dlg.open) dlg.showModal();
+}
+$('#start').addEventListener('cancel', e => e.preventDefault());
+
 renderCal();
+// Chrome deja cerrar a la segunda pulsación de «atrás»: se vuelve a abrir
+$('#start').addEventListener('close', () => { if (!state.profile.ready) openStart(); });
+if (!state.profile.ready) openStart();
 if (!native) navigator.serviceWorker?.register('sw.js');

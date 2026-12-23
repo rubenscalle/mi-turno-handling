@@ -37,6 +37,7 @@ function check(s) {
     optional(profile.irpf, v => v === null || (amount(v) && v <= 60)) &&
     optional(profile.pagas, v => v === 12 || v === 14) &&
     optional(profile.temporal, v => typeof v === 'boolean') &&
+    optional(profile.ready, v => typeof v === 'boolean') &&
     isObj(profile.fixed) && Object.values(profile.fixed).every(v => typeof v === 'boolean') &&
     Object.entries(s.days).every(([k, d]) => validDay(k, d)) &&
     Object.entries(s.overrides ?? {}).every(([year, o]) => /^\d{4}$/.test(year) && isObj(o) && Object.values(o).every(amount));
