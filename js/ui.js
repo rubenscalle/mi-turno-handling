@@ -213,7 +213,7 @@ function payslipCard() {
     <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>${s.extraPay ? `<div class="card"><h2>${s.extraPay.label}</h2><small>Recibo aparte de la nómina</small>
     ${row('Bruto', s.extraPay.gross)}${s.irpf ? row(`IRPF <small>(${num(s.irpf)} %)</small>`, s.extraPay.irpf) : ''}
     <div class="row sum"><b>Líquido</b><b>${euro(s.extraPay.net)}</b></div>
-    <p class="mut">Supone el semestre completo. No está sumada en la nómina de arriba.</p></div>` : ''}`;
+    <p class="mut">Supone el semestre completo${state.profile.contract === 'parcial' ? ': cada mes cuenta con la jornada que hayas puesto, o la del contrato' : ''}. No está sumada en la nómina de arriba.</p></div>` : ''}`;
 }
 const diffText = r => r.diff === null ? '' : r.diff === 0 ? 'Coincide' : `${r.diff > 0 ? 'La nómina trae' : 'En la nómina faltan'} ${euro(Math.abs(r.diff))}${r.diff > 0 ? ' más' : ''}`;
 function comparison() {

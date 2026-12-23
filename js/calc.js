@@ -214,8 +214,13 @@ export function prenomina(days, month, profile, overrides = {}) {
   const deducted = deducciones.reduce((a, l) => a + cents(l.amount), 0);
   let extraPay = null;
   if (pagas === 14 && (m === 7 || m === 12)) {
-    // la paga es semestral: va con la jornada del contrato, no con la ampliación de un mes
-    const amount = Math.round(cents(tarifa.base[profile.group][profile.level]) * (part ? (profile.jornada ?? jornada) / 100 : 1) / 14);
+    // cada mes del semestre aporta la sexta parte de su salario base, con la jornada de ese mes
+    let sixths = 0;
+    for (let k = m - 5; k <= m; k++) {
+      const pct = part ? profile.jornadaMonth?.[`${y}-${String(k).padStart(2, '0')}`] ?? profile.jornada ?? jornada : 100;
+      sixths += Math.round(cents(tarifa.base[profile.group][profile.level]) * pct / 100 / 14);
+    }
+    const amount = Math.round(sixths / 6);
     const tax = Math.round(amount * (irpf ?? 0) / 100);
     extraPay = { label: m === 7 ? 'Paga extra de verano' : 'Paga extra de Navidad', gross: amount / 100, irpf: tax / 100, net: (amount - tax) / 100 };
   }
