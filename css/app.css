@@ -28,6 +28,7 @@ input[type=search]{width:100%}
 dialog{max-height:92dvh;overflow:auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:8px}
 .row{display:flex;justify-content:space-between;gap:12px}
+.row.sum{border-top:1px solid var(--line);margin:4px 0 8px;padding-top:4px;align-items:center}
 .total{font-size:24px;font-weight:700}
 .warn{background:#fff3cd;color:#5c4400;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:14px}
 label{display:block;margin:8px 0;font-size:14px}label input:not([type=checkbox]),label select{display:block;width:100%;margin-top:3px}

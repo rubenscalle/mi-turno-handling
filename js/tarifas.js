@@ -5,6 +5,12 @@ export const TARIFAS = {
     fraccionada: [11.34, 14.74, 17.02],
     turnos: { 2: 81.99, 3: 109.32, 4: 125.72, 5: 142.12 },
     productividad: 90, multitask: 30, supervision: 76.53, jefatura: 131.90, ftp: 98.39, irregular: 142.12,
+    // salario base: bruto anual del anexo I (14 pagas), por grupo y nivel
+    base: {
+      tec: [28460.70, 28516.35, 29367.68, 29955.04, 30542.39, 31764.09, 33034.65],
+      admin: [18632.39, 22065.51, 22728.97, 23183.55, 23638.13, 24583.65, 25567.00],
+      aux: [18450.87, 21850.75, 22507.75, 22957.91, 23408.07, 24344.39, 25318.17],
+    },
     extra: {
       tec: [24.94, 24.99, 25.73, 26.25, 26.76, 27.83, 28.94],
       admin: [16.33, 19.33, 19.91, 20.31, 20.71, 21.54, 22.40],
@@ -30,6 +36,9 @@ Object.assign(t26, {
 });
 t26.extra.aux = [16.95, 20.07, 20.67, 21.09, 21.50, 22.36, 23.26];
 t26.perentoria.aux = [19.77, 23.42, 24.12, 24.60, 25.09, 26.09, 27.13];
+t26.base.aux = [19343.52, 22907.89, 23596.68, 24068.61, 24540.55, 25522.17, 26543.06];
+// sin tabla 2026 para estos grupos: 2025 con el 1 % y el 3,8 %, que reproduce la de auxiliares
+for (const g of ['tec', 'admin']) t26.base[g] = t26.base[g].map(x => Math.round(Math.round(x * 101) * 1.038) / 100);
 TARIFAS[2026] = t26;
 
 export function tarifaFor(year, overrides = {}) {

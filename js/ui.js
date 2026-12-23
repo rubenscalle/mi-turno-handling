@@ -1,4 +1,4 @@
-import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, payslip, yearSummary } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, prenomina, yearSummary } from './calc.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
 import { rotate, markRange } from './rotation.js';
@@ -194,11 +194,21 @@ function openRotation() {
 }
 
 function payslipCard() {
-  const s = payslip(allDays(), month, state.profile, state.overrides);
-  if (!s.lines.length) return '';
-  return `<details class="card"><summary>Lo que debería venir en la nómina de ${monthName(month)}: <b>${euro(s.total)}</b></summary>
-    ${s.lines.map(l => `<div class="row"><span>${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}</span><b>${euro(l.amount)}</b></div>`).join('')}
-    <p class="mut">Pluses por horario, multi-tasking y productividad: de ${monthName(s.prev)}. Supervisión y otros fijos: del propio mes. El mes de la turnicidad está sin confirmar. No incluye salario base, IRPF ni descuentos.</p></details>`;
+  let s;
+  try { s = prenomina(allDays(), month, state.profile, state.overrides); }
+  catch (e) { return `<div class="warn">${esc(e.message)}</div>`; }
+  const row = (label, amount) => `<div class="row"><span>${label}</span><b>${euro(amount)}</b></div>`;
+  return `<div class="card"><h2>Prenómina de ${monthName(month)}</h2>
+    <small>Devengos</small>
+    ${s.devengos.map(l => row(`${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}`, l.amount)).join('')}
+    <div class="row sum"><b>Total devengado</b><b>${euro(s.gross)}</b></div>
+    <small>Deducciones</small>
+    ${s.deducciones.map(l => row(`${l.label} <small>(${num(l.rate)} %)</small>`, l.amount)).join('')}
+    <div class="row sum"><b>Total a deducir</b><b>${euro(s.deducted)}</b></div>
+    <div class="row sum"><b>${state.profile.irpf == null ? 'Neto antes de IRPF' : 'Líquido a percibir'}</b><span class="total">${euro(s.net)}</span></div>
+    ${state.profile.irpf == null ? '<div class="warn">Pon tu IRPF en Perfil para ver lo que cobras.</div>' : ''}
+    ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base 2026 de tu grupo calculado a partir de 2025: sin confirmar con una tabla.</div>' : ''}
+    <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>`;
 }
 function yearSummaryCard() {
   const year = month.slice(0, 4);
@@ -222,7 +232,7 @@ function renderRes() {
       (s.lines.length ? `<div class="card row"><span>Horas del mes</span><b>${worked(s)}</b></div><div class="card row hero"><span>Total variables<br><small>bruto</small></span><span class="total">${euro(s.total)}</span></div>` + s.lines.map(l => `<div class="card"><div class="row"><b>${esc(l.label)}</b><b>${euro(l.amount)}</b></div>
         <small>${num(l.qty)} ${plural(l.unit, l.qty)} · ${esc(l.article)}</small>${l.note ? `<div class="warn">${esc(l.note)}</div>` : ''}</div>`).join('')
         : '<p>No hay turnos apuntados este mes.</p>') +
-      '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); supervisión y otros fijos, en la del propio mes (el mes de la turnicidad, sin confirmar). No incluye salario base, IRPF ni descuentos. Orientativo.</p>';
+      '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); supervisión y otros fijos, en la del propio mes (el mes de la turnicidad, sin confirmar). Orientativo.</p>';
     const v = vacationPay(allDays(), month.slice(0, 4), state.profile, state.overrides);
     if (v.base) body += `<div class="card"><div class="row"><b>Variable en vacaciones ${month.slice(0, 4)}</b><b>${euro(v.total)}</b></div>
       <small>${v.days} días naturales × ${euro(v.perDay)} · art. 37 (cambia los días en Perfil)</small>
@@ -236,7 +246,7 @@ function renderRes() {
   if (state.profile.fixed.supervision || state.profile.fixed.jefatura) {
     body += `<div class="card"><label>Días de salario base de este mes en la nómina (30 si es completo): prorratean la supervisión<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label></div>`;
   }
-  try { body += payslipCard() + yearSummaryCard(); } catch { /* el aviso ya sale arriba */ }
+  try { body = payslipCard() + body + yearSummaryCard(); } catch { /* el aviso ya sale arriba */ }
   $('#tab-res').innerHTML = monthBar() + body;
 }
 
@@ -335,6 +345,9 @@ function renderPer(message = '') {
     <label>Horas de ${month.slice(0, 4)} que no están en el calendario (anteriores, bajas, permisos)<input name="previous" type="number" inputmode="decimal" min="0" max="2000" step="0.01" value="${p.previousHours?.[month.slice(0, 4)] ?? ''}"></label>
     <label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <label>Turnos distintos al mes (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>
+    <label>Pagas<select name="pagas">${opt(12, '12 (extras prorrateadas)', p.pagas ?? 12)}${opt(14, '14 (extras en julio y diciembre)', p.pagas ?? 12)}</select></label>
+    <label>Tu IRPF (%), el que sale en tu nómina<input name="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${p.irpf ?? ''}"></label>
+    <label>Duración del contrato<select name="temporal">${opt('no', 'Indefinido', p.temporal ? 'si' : 'no')}${opt('si', 'Temporal', p.temporal ? 'si' : 'no')}</select></label>
     ${FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('')}
   </div>
   <details class="card" id="fest"><summary>Festivos de otro sitio (por defecto, Málaga)</summary>
@@ -374,6 +387,9 @@ $('#tab-per').addEventListener('change', async e => {
     const own = state.overrides[year] ??= {};
     if (el.value !== '' && +el.value >= 0) own[key] = +el.value; else delete own[key];
   }
+  else if (group === 'pagas') state.profile.pagas = +el.value;
+  else if (group === 'irpf') state.profile.irpf = el.value === '' ? null : Math.min(60, Math.max(0, +el.value));
+  else if (group === 'temporal') state.profile.temporal = el.value === 'si';
   else if (group === 'level') state.profile.level = +el.value;
   else if (group === 'shiftCount') state.profile.shiftCount = el.value === '' ? null : +el.value;
   else if (group === 'jornada') state.profile.jornada = el.value === '' ? null : Math.min(100, Math.max(0, +el.value));

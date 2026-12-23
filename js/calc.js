@@ -174,3 +174,31 @@ export function yearSummary(days, year, profile, overrides = {}) {
     vacationMarked: mine.filter(d => d.type === 'vacaciones').length,
   };
 }
+
+// Cuotas del trabajador en %. Desempleo: 1,55 indefinido, 1,60 temporal.
+const contributions = p => [['Contingencias comunes', 4.70], ['Desempleo', p.temporal ? 1.60 : 1.55], ['Formación profesional', 0.10], ['Mecanismo de equidad', 0.15]];
+
+// Prenómina: salario base y pagas (art. 25) más los pluses, menos cotizaciones e IRPF.
+export function prenomina(days, month, profile, overrides = {}) {
+  const [y, m] = month.split('-').map(Number);
+  const { tarifa, year, fallback } = tarifaFor(y, overrides);
+  const share = profile.contract === 'parcial' ? (profile.jornada ?? NaN) / 100 : 1;
+  if (isNaN(share)) throw new Error('Pon tu porcentaje de jornada en Perfil.');
+  const monthly = Math.round(cents(tarifa.base[profile.group][profile.level]) * share / 14);
+  const baseDays = profile.baseDays?.[month] ?? 30;
+  const salary = Math.round(monthly * baseDays / 30);
+  const pagas = profile.pagas ?? 12;
+  const devengos = [{ label: 'Salario base', amount: salary / 100 }];
+  if (pagas === 12) devengos.push({ label: 'Prorrata de pagas extra', amount: Math.round(salary / 6) / 100 });
+  else if (m === 7 || m === 12) devengos.push({ label: m === 7 ? 'Paga extra de verano' : 'Paga extra de Navidad', amount: monthly / 100 });
+  devengos.push(...payslip(days, month, profile, overrides).lines);
+  const gross = devengos.reduce((a, l) => a + cents(l.amount), 0);
+  // con 14 pagas se cotiza la prorrata cada mes y la paga no vuelve a cotizar
+  const extraPay = pagas === 14 && (m === 7 || m === 12) ? monthly : 0;
+  const base = gross - extraPay + (pagas === 14 ? Math.round(monthly / 6) : 0);
+  const line = (label, rate, on) => ({ label, rate, amount: Math.round(on * rate / 100) / 100 });
+  const deducciones = contributions(profile).map(([label, rate]) => line(label, rate, base));
+  if (profile.irpf != null) deducciones.push(line('IRPF', profile.irpf, gross));
+  const deducted = deducciones.reduce((a, l) => a + cents(l.amount), 0);
+  return { devengos, deducciones, gross: gross / 100, base: base / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
+}
