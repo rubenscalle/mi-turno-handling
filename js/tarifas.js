@@ -18,12 +18,17 @@ export const TARIFAS = {
   },
 };
 
-// 2026: importes comprobados en 2026 (grupo aux, índice 4 para perentorias).
-// El resto conserva el importe de 2025 hasta verlo confirmado.
+// 2026: tabla salarial 2026 del convenio (grupo aux). La tabla no trae
+// técnicos ni administrativos: sus horas extra y perentorias siguen con el importe de 2025.
 const t26 = structuredClone(TARIFAS[2025]);
-Object.assign(t26, { noche: 1.69, nocheEnPerentoria: 1.68, festivo: 2.99, domingo: 2.94, madrugue: 6.74, transporte: 2.97, manutencion: 6.74, supervision: 80.23, productividad: 91.29 });
-Object.assign(t26.turnos, { 2: 85.96, 3: 114.61 });
-t26.perentoria.aux[4] = 25.09;
+Object.assign(t26, {
+  noche: 1.69, nocheEnPerentoria: 1.69, festivo: 2.99, domingo: 2.93, madrugue: 6.74, transporte: 2.97, manutencion: 6.74,
+  fraccionada: [11.88, 15.45, 17.84],
+  turnos: { 2: 85.96, 3: 114.61, 4: 131.81, 5: 149.00 },
+  productividad: 94.35, multitask: 31.45, supervision: 80.23, jefatura: 138.28, ftp: 103.15, irregular: 149.00,
+});
+t26.extra.aux = [16.95, 20.07, 20.67, 21.09, 21.50, 22.36, 23.26];
+t26.perentoria.aux = [19.77, 23.42, 24.12, 24.60, 25.09, 26.09, 27.13];
 TARIFAS[2026] = t26;
 
 export function tarifaFor(year, overrides = {}) {

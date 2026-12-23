@@ -115,13 +115,8 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
   // art. 26.14: trimestral; se apunta en el último mes del trimestre y se cobra al mes siguiente
   const pct = /-(03|06|09|12)$/.test(month) ? profile.productivity?.[month] : 0;
   if (pct) add('productividad', `Productividad trimestral (${pct} %)`, 1, 'trimestre', Math.round(cents(t.productividad) * pct / 100), 'art. 26.14');
-  if (year === 2026) {
-    const seen = { noche: 1, festivo: 1, domingo: 1, madrugue: 1, transporte: 1, manutencion: 1, supervision: 1 };
-    if (profile.group === 'aux' && profile.level === 4) seen.perentoria = seen.perentoriaNoche = 1;
-    const shifts = lines.find(l => l.id === 'turnicidad');
-    if (shifts && !/\((2|3) turnos\)/.test(shifts.label)) delete seen.turnicidad; else seen.turnicidad = 1;
-    if (pct === 70) seen.productividad = 1;
-    for (const l of lines) if (!seen[l.id] && !l.note) l.note = 'Importe de 2025: aún sin confirmar para 2026';
+  if (year === 2026 && profile.group !== 'aux') {
+    for (const l of lines) if (['extra', 'perentoria', 'perentoriaNoche'].includes(l.id) && !l.note) l.note = 'Importe de 2025: aún sin confirmar para 2026';
   }
   const workedMin = list.reduce((a, d) => a + shiftMinutes(d), 0);
   return { workedMin, workedDays: list.length, lines, total: lines.reduce((a, l) => a + cents(l.amount), 0) / 100, tarifaYear: year, fallback };

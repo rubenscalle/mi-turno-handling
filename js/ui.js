@@ -345,7 +345,7 @@ function renderPer(message = '') {
     ${(p.region ?? 'andalucia') === 'andalucia' ? '<button type="button" id="malaga">Poner los de Málaga capital</button>' : ''}
     <p class="mut">Nacionales y de comunidad de 2026 y 2027 según el BOE. No incluye los propios de cada isla ni del Valle de Arán.</p>
   </details>
-  <details class="card"><summary>Importes de ${year} (cambia los que no coincidan)</summary>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11). Los importes de 4 y 5 turnos son los de 2025: sin confirmar.</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
+  <details class="card"><summary>Importes de ${year} (cambia los que no coincidan)</summary>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11).</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
   <div class="card"><h2>Copia de seguridad</h2><p class="mut">Tus datos solo están en este móvil. Instala la app en la pantalla de inicio y guarda una copia de vez en cuando.</p>
     <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import"${native ? '' : ' accept=".json,application/json"'}></label></div>`;
