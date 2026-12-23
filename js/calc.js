@@ -119,8 +119,9 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
   }
   // art. 26.15: depende de haber hecho las funciones ese mes, así que exige turnos
   if (f.multitask && list.length && !days.some(d => d.date.startsWith(month) && d.tag === 'falta')) add('multitask', 'Plus multi-tasking', 1, 'mes', cents(t.multitask), 'art. 26.15');
-  // art. 26.14: trimestral; se apunta en el último mes del trimestre y se cobra al mes siguiente
-  const pct = /-(03|06|09|12)$/.test(month) ? profile.productivity?.[month] : 0;
+  // art. 26.14: trimestral; se genera en el último mes del trimestre y se cobra en enero, abril, julio y octubre.
+  // Salvo que se indique otra cosa, se cuenta completa.
+  const pct = /-(03|06|09|12)$/.test(month) ? profile.productivity?.[month] ?? 100 : 0;
   if (pct) add('productividad', `Productividad trimestral (${pct} %)`, 1, 'trimestre', Math.round(cents(t.productividad) * pct / 100), 'art. 26.14');
   if (year === 2026 && profile.group !== 'aux') {
     for (const l of lines) if (['extra', 'complementaria', 'perentoria', 'perentoriaNoche'].includes(l.id) && !l.note) l.note = 'Precio estimado: 2025 con la subida de 2026, sin confirmar con una tabla';

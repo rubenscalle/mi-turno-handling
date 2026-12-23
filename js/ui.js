@@ -261,10 +261,11 @@ function renderRes() {
       <small>${v.days} días naturales × ${euro(v.perDay)} · art. 37 (cambia los días en Perfil)</small>
       <div class="warn">Estimación: pluses por horario del año apuntados (${euro(v.base)}) entre 11 meses y entre 30. Se cobra en la nómina de marzo de ${+month.slice(0, 4) + 1} y no está en el total de arriba.</div></div>`;
   } catch (e) { body = `<div class="warn">${esc(e.message)}</div>`; }
-  const quarter = { '03': 1, '06': 2, '09': 3, '12': 4 }[month.slice(5)];
+  // se cobra en enero, abril, julio y octubre; el dato se guarda en el mes que cierra el trimestre
+  const quarter = { '01': 4, '04': 1, '07': 2, '10': 3 }[month.slice(5)];
   if (quarter) {
-    const current = state.profile.productivity?.[month] ?? 0;
-    body += `<div class="card"><label>Plus de productividad del ${quarter}º trimestre (art. 26.14)<select id="prod">${[[0, 'No lo he cobrado / no lo sé'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [100, 'Completo (100 %)']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
+    const current = state.profile.productivity?.[shift(month, -1)] ?? 100;
+    body += `<div class="card"><label>Productividad del ${quarter}º trimestre que se cobra este mes (art. 26.14)<select id="prod">${[[100, 'Completa (100 %)'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [0, 'No la cobro']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
   }
   {
     body += `<div class="card"><label>Días de salario base de este mes en la nómina (30 si es completo; con baja, menos)<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label>
@@ -449,7 +450,7 @@ $('#tab-res').addEventListener('change', e => {
     $(`[data-diff="${concept}"]`).textContent = diffText(r);
     return;
   }
-  if (id === 'prod') (state.profile.productivity ??= {})[month] = +value;
+  if (id === 'prod') (state.profile.productivity ??= {})[shift(month, -1)] = +value;
   else if (id === 'base') (state.profile.baseDays ??= {})[month] = value === '' ? 30 : Math.min(30, Math.max(0, +value));
   else if (id === 'irpf') {
     const own = state.profile.irpfMonth ??= {};
