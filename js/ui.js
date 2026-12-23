@@ -1,4 +1,4 @@
-import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, prenomina, yearSummary } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, prenomina, comparePayslip, yearSummary } from './calc.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
 import { rotate, markRange } from './rotation.js';
@@ -210,6 +210,24 @@ function payslipCard() {
     ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base y horas extra, complementarias y perentorias de 2026 de tu grupo estimados a partir de 2025: sin confirmar con una tabla.</div>' : ''}
     <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>`;
 }
+const diffText = r => r.diff === null ? '' : r.diff === 0 ? 'Coincide' : `${r.diff > 0 ? 'La nómina trae' : 'En la nómina faltan'} ${euro(Math.abs(r.diff))}${r.diff > 0 ? ' más' : ''}`;
+function comparison() {
+  return comparePayslip(prenomina(allDays(), month, state.profile, state.overrides), state.profile.real?.[month]);
+}
+function compareCard() {
+  let c;
+  try { c = comparison(); } catch { return ''; }
+  const field = r => `<label>${esc(r.label)} <small>(la app: ${euro(r.app)})</small><input type="number" step="0.01" inputmode="decimal" data-real="${r.id}" value="${r.real ?? ''}"><small data-diff="${r.id}">${diffText(r)}</small></label>`;
+  const filled = state.profile.real?.[month];
+  return `<details class="card" id="compare"><summary>Comparar con mi nómina real</summary>
+    <p class="mut">Copia los importes de tu nómina de ${monthName(month)}. Las casillas vacías no se comparan. Las deducciones, sin signo menos. Se guarda solo en este móvil.</p>
+    ${field(c.net)}
+    <small>Devengos</small>${c.devengos.map(field).join('')}
+    <details ${c.missing.some(r => r.real !== null) ? 'open' : ''}><summary>Conceptos que la app no ha calculado</summary>${c.missing.map(field).join('')}</details>
+    <small>Deducciones</small>${c.deducciones.map(field).join('')}
+    ${filled ? '<button type="button" class="wide" data-clear>Borrar lo apuntado este mes</button>' : ''}</details>`;
+}
+
 function yearSummaryCard() {
   const year = month.slice(0, 4);
   const s = yearSummary(allDays(), year, state.profile, state.overrides);
@@ -246,7 +264,7 @@ function renderRes() {
   if (state.profile.fixed.supervision || state.profile.fixed.jefatura) {
     body += `<div class="card"><label>Días de salario base de este mes en la nómina (30 si es completo): prorratean la supervisión<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label></div>`;
   }
-  try { body = payslipCard() + body + yearSummaryCard(); } catch { /* el aviso ya sale arriba */ }
+  try { body = payslipCard() + compareCard() + body + yearSummaryCard(); } catch { /* el aviso ya sale arriba */ }
   $('#tab-res').innerHTML = monthBar() + body;
 }
 
@@ -408,8 +426,24 @@ $('#tab-per').addEventListener('click', e => {
   if (e.target.id === 'export') backupNow().then(msg => { if (msg) renderPer(msg); });
 });
 
+$('#tab-res').addEventListener('click', e => {
+  if (!('clear' in e.target.dataset)) return;
+  delete state.profile.real[month]; persist(); renderRes(); $('#compare').open = true;
+});
+
 $('#tab-res').addEventListener('change', e => {
   const { id, value } = e.target;
+  const concept = e.target.dataset.real;
+  if (concept) {
+    const mine = (state.profile.real ??= {})[month] ??= {};
+    if (value === '') delete mine[concept]; else mine[concept] = +value;
+    persist();
+    // solo se actualizan los avisos: repintar cerraría el desplegable y el teclado
+    const c = comparison();
+    const r = [c.net, ...c.devengos, ...c.missing, ...c.deducciones].find(x => x.id === concept);
+    $(`[data-diff="${concept}"]`).textContent = diffText(r);
+    return;
+  }
   if (id === 'prod') (state.profile.productivity ??= {})[month] = +value;
   else if (id === 'base') (state.profile.baseDays ??= {})[month] = value === '' ? 30 : Math.min(30, Math.max(0, +value));
   else return;

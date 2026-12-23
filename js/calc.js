@@ -178,7 +178,7 @@ export function yearSummary(days, year, profile, overrides = {}) {
 }
 
 // Cuotas del trabajador en %. Desempleo: 1,55 indefinido, 1,60 temporal.
-const contributions = p => [['Contingencias comunes', 4.70], ['Desempleo', p.temporal ? 1.60 : 1.55], ['Formación profesional', 0.10], ['Mecanismo de equidad', 0.15]];
+const contributions = p => [['Contingencias comunes', 4.70, 'cc'], ['Desempleo', p.temporal ? 1.60 : 1.55, 'desempleo'], ['Formación profesional', 0.10, 'fp'], ['Mecanismo de equidad', 0.15, 'mei']];
 
 // Prenómina: salario base y pagas (art. 25) más los pluses, menos cotizaciones e IRPF.
 export function prenomina(days, month, profile, overrides = {}) {
@@ -190,17 +190,35 @@ export function prenomina(days, month, profile, overrides = {}) {
   const baseDays = profile.baseDays?.[month] ?? 30;
   const salary = Math.round(monthly * baseDays / 30);
   const pagas = profile.pagas ?? 12;
-  const devengos = [{ label: 'Salario base', amount: salary / 100 }];
-  if (pagas === 12) devengos.push({ label: 'Prorrata de pagas extra', amount: Math.round(salary / 6) / 100 });
-  else if (m === 7 || m === 12) devengos.push({ label: m === 7 ? 'Paga extra de verano' : 'Paga extra de Navidad', amount: monthly / 100 });
+  const devengos = [{ id: 'base', label: 'Salario base', amount: salary / 100 }];
+  if (pagas === 12) devengos.push({ id: 'paga', label: 'Prorrata de pagas extra', amount: Math.round(salary / 6) / 100 });
+  else if (m === 7 || m === 12) devengos.push({ id: 'paga', label: m === 7 ? 'Paga extra de verano' : 'Paga extra de Navidad', amount: monthly / 100 });
   devengos.push(...payslip(days, month, profile, overrides).lines);
   const gross = devengos.reduce((a, l) => a + cents(l.amount), 0);
   // con 14 pagas se cotiza la prorrata cada mes y la paga no vuelve a cotizar
   const extraPay = pagas === 14 && (m === 7 || m === 12) ? monthly : 0;
   const base = gross - extraPay + (pagas === 14 ? Math.round(monthly / 6) : 0);
-  const line = (label, rate, on) => ({ label, rate, amount: Math.round(on * rate / 100) / 100 });
-  const deducciones = contributions(profile).map(([label, rate]) => line(label, rate, base));
-  if (profile.irpf != null) deducciones.push(line('IRPF', profile.irpf, gross));
+  const line = (label, rate, on, id) => ({ id, label, rate, amount: Math.round(on * rate / 100) / 100 });
+  const deducciones = contributions(profile).map(([label, rate, id]) => line(label, rate, base, id));
+  if (profile.irpf != null) deducciones.push(line('IRPF', profile.irpf, gross, 'irpf'));
   const deducted = deducciones.reduce((a, l) => a + cents(l.amount), 0);
   return { devengos, deducciones, gross: gross / 100, base: base / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
+}
+
+// Conceptos que pueden venir en la nómina aunque la app no los haya calculado este mes.
+export const CONCEPTS = { supervision: 'Supervisión', jefatura: 'Agente jefe / jefatura', turnicidad: 'Turnicidad', multitask: 'Plus multi-tasking', ftp: 'Plus FTP', irregular: 'Jornada irregular',
+  noche: 'Nocturnidad', festivo: 'Festivo', domingo: 'Domingo', madrugue: 'Madrugue', transporte: 'Transporte', manutencion: 'Manutención', fraccionada: 'Jornada fraccionada',
+  extra: 'Horas extraordinarias', complementaria: 'Horas complementarias especiales', perentoria: 'Horas perentorias', perentoriaNoche: 'Horas perentorias nocturnas',
+  productividad: 'Productividad', vacaciones: 'Variable de vacaciones', otros: 'Otros devengos' };
+
+// Diferencia = nómina real menos cálculo de la app. Solo se comparan las casillas rellenadas.
+export function comparePayslip(s, real = {}) {
+  const row = (id, label, app) => ({ id, label, app, real: real[id] ?? null, diff: real[id] === undefined ? null : (cents(real[id]) - cents(app)) / 100 });
+  const calculated = new Set(s.devengos.map(l => l.id));
+  return {
+    devengos: s.devengos.map(l => row(l.id, l.label.replace(/ \(.*\)$/, ''), l.amount)),
+    missing: Object.entries(CONCEPTS).filter(([id]) => !calculated.has(id)).map(([id, label]) => row(id, label, 0)),
+    deducciones: s.deducciones.map(l => row(l.id, l.label, l.amount)),
+    net: row('liquido', 'Líquido a percibir', s.net),
+  };
 }
