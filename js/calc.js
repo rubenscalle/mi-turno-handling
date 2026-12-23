@@ -209,7 +209,7 @@ export function prenomina(days, month, profile, overrides = {}) {
   const line = (label, rate, on, id, it = 0) => ({ id, label, rate, amount: (Math.round(on * rate / 100) + Math.round(it * rate / 100)) / 100 });
   const deducciones = contributions(profile).map(([label, rate, id]) => line(label, rate, base, id, itBase));
   const irpf = irpfFor(profile, month);
-  if (irpf != null) deducciones.push(line('IRPF', irpf, gross, 'irpf'));
+  if (irpf) deducciones.push(line('IRPF', irpf, gross, 'irpf'));
   const deducted = deducciones.reduce((a, l) => a + cents(l.amount), 0);
   return { irpf, devengos, deducciones, gross: gross / 100, base: (base + itBase) / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
 }

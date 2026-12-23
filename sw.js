@@ -1,4 +1,4 @@
-const CACHE = 'miturno-v30';
+const CACHE = 'miturno-v31';
 const FILES = ['.', 'index.html', 'css/app.css', 'js/ui.js', 'js/calc.js', 'js/tarifas.js', 'js/store.js', 'js/search.js', 'js/rotation.js', 'js/roster.js', 'js/roster-pdf.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'js/holidays.js', 'js/holidays-data.js', 'data/convenios.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));

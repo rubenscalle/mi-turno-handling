@@ -205,9 +205,9 @@ function payslipCard() {
     <small>Deducciones</small>
     ${s.deducciones.map(l => row(`${l.label} <small>(${num(l.rate)} %)</small>`, l.amount)).join('')}
     <div class="row sum"><b>Total a deducir</b><b>${euro(s.deducted)}</b></div>
-    <div class="row sum"><b>${s.irpf === null ? 'Neto antes de IRPF' : 'Líquido a percibir'}</b><span class="total">${euro(s.net)}</span></div>
-    <label>IRPF de ${monthName(month)} (%)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${s.irpf ?? ''}"></label>
-    ${s.irpf === null ? '<div class="warn">Pon tu IRPF para ver lo que cobras.</div>' : state.profile.irpfMonth?.[month] === undefined ? '<small>Arrastrado de antes: cámbialo si tu nómina de este mes trae otro.</small>' : ''}
+    <div class="row sum"><b>${!s.irpf ? 'Neto sin IRPF' : 'Líquido a percibir'}</b><span class="total">${euro(s.net)}</span></div>
+    <label>IRPF de ${monthName(month)} (%, opcional)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${s.irpf ?? ''}"></label>
+    ${!s.irpf ? '<small>Sin IRPF: solo se restan las cotizaciones.</small>' : state.profile.irpfMonth?.[month] === undefined ? '<small>Arrastrado de antes: cámbialo si tu nómina de este mes trae otro.</small>' : ''}
     ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base y horas extra, complementarias y perentorias de 2026 de tu grupo estimados a partir de 2025: sin confirmar con una tabla.</div>' : ''}
     <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>`;
 }
@@ -493,7 +493,7 @@ function openStart(error = '') {
   const select = (name, label, options, current) => `<label>${label}<select name="${name}" required><option value="">Elige…</option>${options.map(([v, l]) => `<option value="${v}" ${String(current) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
   const dlg = $('#start');
   dlg.innerHTML = `<form><h2>Antes de empezar</h2>
-    <p class="mut">Todos son obligatorios y salen en tu nómina. Se guardan solo en este móvil y puedes cambiarlos en Perfil.</p>
+    <p class="mut">Salen en tu nómina; solo el IRPF es opcional. Se guardan solo en este móvil y puedes cambiarlos en Perfil.</p>
     ${error ? `<div class="warn">${esc(error)}</div>` : ''}
     ${select('group', 'Grupo', [['aux', 'Servicios auxiliares'], ['admin', 'Administrativos'], ['tec', 'Técnicos gestores']], used ? p.group : '')}
     ${select('level', 'Nivel', ['Entrada', 2, 3, 4, 5, 6, 7].map((n, i) => [i, n]), used ? p.level : '')}
@@ -501,7 +501,7 @@ function openStart(error = '') {
     <label hidden>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>
     ${select('temporal', 'Duración del contrato', [['no', 'Indefinido'], ['si', 'Temporal']], p.temporal === undefined ? '' : p.temporal ? 'si' : 'no')}
     ${select('pagas', 'Pagas', [[12, '12 (extras prorrateadas)'], [14, '14 (extras en julio y diciembre)']], p.pagas ?? '')}
-    <label>IRPF actual (%), luego se cambia cada mes en Resumen<input name="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" required value="${p.irpf ?? ''}"></label>
+    <label>IRPF actual (%, opcional), luego se cambia cada mes en Resumen<input name="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${p.irpf ?? ''}"></label>
     <p class="mut">Pluses fijos: marca solo los que cobres.</p>
     ${FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('')}
     <button class="main wide">Guardar y empezar</button>
@@ -529,7 +529,7 @@ function openStart(error = '') {
       return w.scrollIntoView();
     }
     Object.assign(state.profile, { group: v('group'), level: +v('level'), contract: v('contract'), temporal: v('temporal') === 'si',
-      pagas: +v('pagas'), irpf: +v('irpf'), fixed, ready: true });
+      pagas: +v('pagas'), irpf: v('irpf') === '' ? null : +v('irpf'), fixed, ready: true });
     if (v('contract') === 'parcial') state.profile.jornada = +v('jornada');
     persist(); dlg.close(); renders[tab]();
   };
