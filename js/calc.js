@@ -85,10 +85,15 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
     sum.perentoriaNoche += d.perentoriaNocheMin || 0;
   }
   const hours = (id, label, min, price, article) => add(id, label, min / 60, 'h', Math.round(min * cents(price) / 60), article);
+  // la nómina corta las horas de estos pluses a dos decimales antes de multiplicar, sin redondear
+  const cut = (id, label, min, price, article) => {
+    const centi = Math.floor(min * 100 / 60);
+    add(id, label, centi / 100, 'h', Math.round(centi * cents(price) / 100), article);
+  };
   const perDay = (id, label, n, price) => add(id, label, n, 'día', n * cents(price), 'art. 26');
-  hours('noche', 'Nocturnidad', sum.nightMin, t.noche, 'art. 26.1');
-  hours('festivo', 'Festivo', sum.holidayMin, t.festivo, 'art. 26.4');
-  hours('domingo', 'Domingo', sum.sundayMin, t.domingo, 'art. 26.5');
+  cut('noche', 'Nocturnidad', sum.nightMin, t.noche, 'art. 26.1');
+  cut('festivo', 'Festivo', sum.holidayMin, t.festivo, 'art. 26.4');
+  cut('domingo', 'Domingo', sum.sundayMin, t.domingo, 'art. 26.5');
   perDay('madrugue', 'Madrugue', sum.madrugue, t.madrugue);
   perDay('transporte', 'Transporte', sum.transporte, t.transporte);
   perDay('manutencion', 'Manutención', sum.manutencion, t.manutencion);
