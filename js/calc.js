@@ -74,12 +74,13 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
   const add = (id, label, qty, unit, amountCents, article, note) => {
     if (amountCents) lines.push({ id, label, qty, unit, amount: amountCents / 100, article, ...(note && { note }) });
   };
-  const sum = { nightMin: 0, holidayMin: 0, sundayMin: 0, madrugue: 0, transporte: 0, manutencion: 0, extra: 0, perentoria: 0, perentoriaNoche: 0, split: [0, 0, 0] };
+  const sum = { nightMin: 0, holidayMin: 0, sundayMin: 0, madrugue: 0, transporte: 0, manutencion: 0, extra: 0, perentoria: 0, perentoriaNoche: 0, complementaria: 0, split: [0, 0, 0] };
   for (const d of list) {
     const u = dayUnits(d);
     for (const k of ['nightMin', 'holidayMin', 'sundayMin', 'madrugue', 'transporte', 'manutencion']) sum[k] += Number(u[k]);
     if (u.splitTier !== null) sum.split[u.splitTier]++;
     sum.extra += d.extraMin || 0;
+    sum.complementaria += d.complementariaMin || 0;
     sum.perentoria += d.perentoriaMin || 0;
     sum.perentoriaNoche += d.perentoriaNocheMin || 0;
   }
@@ -94,6 +95,7 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
   const n = sum.split[0] + sum.split[1] + sum.split[2];
   add('fraccionada', 'Jornada fraccionada', n, 'día', sum.split.reduce((acc, c, i) => acc + c * cents(t.fraccionada[i]), 0), 'art. 26.6', 'Tramo según la interrupción: interpretación por confirmar');
   hours('extra', 'Horas extraordinarias', sum.extra, t.extra[profile.group][profile.level], 'art. 36');
+  hours('complementaria', 'Horas complementarias especiales', sum.complementaria, t.complementaria[profile.group][profile.level], 'art. 19');
   hours('perentoria', 'Horas perentorias', sum.perentoria, t.perentoria[profile.group][profile.level], 'art. 36');
   hours('perentoriaNoche', 'Horas perentorias nocturnas', sum.perentoriaNoche, (cents(t.perentoria[profile.group][profile.level]) + cents(t.nocheEnPerentoria)) / 100, 'art. 36 y 26.1');
   // los fijos del mes se cobran también de vacaciones
@@ -116,7 +118,7 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
   const pct = /-(03|06|09|12)$/.test(month) ? profile.productivity?.[month] : 0;
   if (pct) add('productividad', `Productividad trimestral (${pct} %)`, 1, 'trimestre', Math.round(cents(t.productividad) * pct / 100), 'art. 26.14');
   if (year === 2026 && profile.group !== 'aux') {
-    for (const l of lines) if (['extra', 'perentoria', 'perentoriaNoche'].includes(l.id) && !l.note) l.note = 'Precio estimado: 2025 con la subida de 2026, sin confirmar con una tabla';
+    for (const l of lines) if (['extra', 'complementaria', 'perentoria', 'perentoriaNoche'].includes(l.id) && !l.note) l.note = 'Precio estimado: 2025 con la subida de 2026, sin confirmar con una tabla';
   }
   const workedMin = list.reduce((a, d) => a + shiftMinutes(d), 0);
   return { workedMin, workedDays: list.length, lines, total: lines.reduce((a, l) => a + cents(l.amount), 0) / 100, tarifaYear: year, fallback };
@@ -139,7 +141,7 @@ export function vacationPay(days, year, profile, overrides = {}) {
 }
 
 // Lo que se cobra al mes siguiente de generarlo (art. 28 y 26.15); el resto de fijos, en el propio mes.
-const NEXT_MONTH = ['noche', 'festivo', 'domingo', 'madrugue', 'transporte', 'manutencion', 'fraccionada', 'extra', 'perentoria', 'perentoriaNoche', 'multitask', 'productividad'];
+const NEXT_MONTH = ['noche', 'festivo', 'domingo', 'madrugue', 'transporte', 'manutencion', 'fraccionada', 'extra', 'complementaria', 'perentoria', 'perentoriaNoche', 'multitask', 'productividad'];
 
 export function payslip(days, month, profile, overrides = {}) {
   const [y, m] = month.split('-').map(Number);

@@ -15,7 +15,7 @@ function validDay(key, d) {
     d.segments.every(x => isObj(x) && time.test(x.start) && time.test(x.end)) &&
     optional(d.tag, v => d.type === undefined && ['tarde', 'falta', 'baja', 'accidente', 'permiso', 'sindical', 'suspension', 'cambio', 'arco', 'formacion'].includes(v)) &&
     ['holiday', 'holidayNext'].every(k => optional(d[k], v => typeof v === 'boolean')) &&
-    ['extraMin', 'perentoriaMin', 'perentoriaNocheMin'].every(k => optional(d[k], amount));
+    ['extraMin', 'complementariaMin', 'perentoriaMin', 'perentoriaNocheMin'].every(k => optional(d[k], amount));
 }
 
 // la marca marrón se llamó 'justificada' por error: es una llegada tarde

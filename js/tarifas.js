@@ -16,6 +16,12 @@ export const TARIFAS = {
       admin: [16.33, 19.33, 19.91, 20.31, 20.71, 21.54, 22.40],
       aux: [16.17, 19.14, 19.72, 20.11, 20.51, 21.33, 22.18],
     },
+    // horas complementarias especiales (tiempo parcial, art. 19)
+    complementaria: {
+      tec: [28.23, 28.28, 29.13, 29.71, 30.29, 31.50, 32.76],
+      admin: [18.48, 21.89, 22.54, 22.99, 23.44, 24.38, 25.36],
+      aux: [18.30, 21.67, 22.32, 22.77, 23.22, 24.15, 25.11],
+    },
     perentoria: {
       tec: [29.09, 29.15, 30.02, 30.62, 31.22, 32.47, 33.77],
       admin: [19.05, 22.56, 23.23, 23.70, 24.16, 25.13, 26.13],
@@ -39,8 +45,9 @@ t26.perentoria.aux = [19.77, 23.42, 24.12, 24.60, 25.09, 26.09, 27.13];
 t26.base.aux = [19343.52, 22907.89, 23596.68, 24068.61, 24540.55, 25522.17, 26543.06];
 // sin tabla 2026 para estos grupos: 2025 con el 1 % y el 3,8 %, que reproduce la de auxiliares
 for (const g of ['tec', 'admin']) t26.base[g] = t26.base[g].map(x => Math.round(Math.round(x * 101) * 1.038) / 100);
+t26.complementaria.aux = [19.19, 22.72, 23.40, 23.87, 24.34, 25.31, 26.33];
 // estimadas: horas de técnicos y administrativos con el 1 % y el 3,8 % sobre 2025
-for (const k of ['extra', 'perentoria']) for (const g of ['tec', 'admin']) t26[k][g] = t26[k][g].map(x => Math.round(x * 101 * 1.038) / 100);
+for (const k of ['extra', 'perentoria', 'complementaria']) for (const g of ['tec', 'admin']) t26[k][g] = t26[k][g].map(x => Math.round(x * 101 * 1.038) / 100);
 TARIFAS[2026] = t26;
 
 export function tarifaFor(year, overrides = {}) {

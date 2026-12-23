@@ -207,7 +207,7 @@ function payslipCard() {
     <div class="row sum"><b>Total a deducir</b><b>${euro(s.deducted)}</b></div>
     <div class="row sum"><b>${state.profile.irpf == null ? 'Neto antes de IRPF' : 'Líquido a percibir'}</b><span class="total">${euro(s.net)}</span></div>
     ${state.profile.irpf == null ? '<div class="warn">Pon tu IRPF en Perfil para ver lo que cobras.</div>' : ''}
-    ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base y horas extra y perentorias de 2026 de tu grupo estimados a partir de 2025: sin confirmar con una tabla.</div>' : ''}
+    ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base y horas extra, complementarias y perentorias de 2026 de tu grupo estimados a partir de 2025: sin confirmar con una tabla.</div>' : ''}
     <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>`;
 }
 function yearSummaryCard() {
@@ -269,6 +269,7 @@ function openDay(date) {
     <label><input type="checkbox" name="holiday" ${holiday ? 'checked' : ''}> Es festivo</label>
     <label><input type="checkbox" name="holidayNext" ${holidayNext ? 'checked' : ''}> El día siguiente es festivo (si sales después de medianoche)</label>
     <div class="pair"><label>Horas extra<input type="number" name="extra" min="0" max="12" step="0.01" value="${+((day?.extraMin ?? 0) / 60).toFixed(2)}"></label>
+    ${state.profile.contract === 'parcial' || day?.complementariaMin ? `<label>Complementarias especiales<input type="number" name="compl" min="0" max="12" step="0.01" value="${+((day?.complementariaMin ?? 0) / 60).toFixed(2)}"></label>` : ''}
     <label>Horas perentorias<input type="number" name="per" min="0" max="12" step="0.01" value="${+((day?.perentoriaMin ?? 0) / 60).toFixed(2)}"></label>
     <label>Perentorias nocturnas<input type="number" name="pern" min="0" max="12" step="0.01" value="${+((day?.perentoriaNocheMin ?? 0) / 60).toFixed(2)}"></label></div>
     <div class="warn" hidden></div>
@@ -280,7 +281,7 @@ function openDay(date) {
     const v = n => form.elements[n].value;
     const next = {
       date, holiday: form.elements.holiday.checked, holidayNext: form.elements.holidayNext.checked,
-      extraMin: +v('extra') * 60, perentoriaMin: +v('per') * 60, perentoriaNocheMin: +v('pern') * 60,
+      extraMin: +v('extra') * 60, complementariaMin: +(form.elements.compl?.value ?? 0) * 60, perentoriaMin: +v('per') * 60, perentoriaNocheMin: +v('pern') * 60,
       segments: [0, 1].map(i => ({ start: v('s' + i), end: v('e' + i) })).filter(s => s.start || s.end),
     };
     if (v('tag')) next.tag = v('tag');
