@@ -180,6 +180,12 @@ export function yearSummary(days, year, profile, overrides = {}) {
 // Cuotas del trabajador en %. Desempleo: 1,55 indefinido, 1,60 temporal.
 const contributions = p => [['Contingencias comunes', 4.70, 'cc'], ['Desempleo', p.temporal ? 1.60 : 1.55, 'desempleo'], ['Formación profesional', 0.10, 'fp'], ['Mecanismo de equidad', 0.15, 'mei']];
 
+// IRPF de un mes: el apuntado ese mes; si no, el del último mes anterior que lo tenga; si no, el inicial.
+export function irpfFor(profile, month) {
+  const last = Object.keys(profile.irpfMonth ?? {}).filter(k => k <= month).sort().pop();
+  return last ? profile.irpfMonth[last] : profile.irpf ?? null;
+}
+
 // Prenómina: salario base y pagas (art. 25) más los pluses, menos cotizaciones e IRPF.
 export function prenomina(days, month, profile, overrides = {}) {
   const [y, m] = month.split('-').map(Number);
@@ -202,9 +208,10 @@ export function prenomina(days, month, profile, overrides = {}) {
   const itBase = cents(profile.itBase?.[month] ?? 0);
   const line = (label, rate, on, id, it = 0) => ({ id, label, rate, amount: (Math.round(on * rate / 100) + Math.round(it * rate / 100)) / 100 });
   const deducciones = contributions(profile).map(([label, rate, id]) => line(label, rate, base, id, itBase));
-  if (profile.irpf != null) deducciones.push(line('IRPF', profile.irpf, gross, 'irpf'));
+  const irpf = irpfFor(profile, month);
+  if (irpf != null) deducciones.push(line('IRPF', irpf, gross, 'irpf'));
   const deducted = deducciones.reduce((a, l) => a + cents(l.amount), 0);
-  return { devengos, deducciones, gross: gross / 100, base: (base + itBase) / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
+  return { irpf, devengos, deducciones, gross: gross / 100, base: (base + itBase) / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
 }
 
 // Conceptos que pueden venir en la nómina aunque la app no los haya calculado este mes.

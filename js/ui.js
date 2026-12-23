@@ -205,8 +205,9 @@ function payslipCard() {
     <small>Deducciones</small>
     ${s.deducciones.map(l => row(`${l.label} <small>(${num(l.rate)} %)</small>`, l.amount)).join('')}
     <div class="row sum"><b>Total a deducir</b><b>${euro(s.deducted)}</b></div>
-    <div class="row sum"><b>${state.profile.irpf == null ? 'Neto antes de IRPF' : 'Líquido a percibir'}</b><span class="total">${euro(s.net)}</span></div>
-    ${state.profile.irpf == null ? '<div class="warn">Pon tu IRPF en Perfil para ver lo que cobras.</div>' : ''}
+    <div class="row sum"><b>${s.irpf === null ? 'Neto antes de IRPF' : 'Líquido a percibir'}</b><span class="total">${euro(s.net)}</span></div>
+    <label>IRPF de ${monthName(month)} (%)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${s.irpf ?? ''}"></label>
+    ${s.irpf === null ? '<div class="warn">Pon tu IRPF para ver lo que cobras.</div>' : state.profile.irpfMonth?.[month] === undefined ? '<small>Arrastrado de antes: cámbialo si tu nómina de este mes trae otro.</small>' : ''}
     ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base y horas extra, complementarias y perentorias de 2026 de tu grupo estimados a partir de 2025: sin confirmar con una tabla.</div>' : ''}
     <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>`;
 }
@@ -367,7 +368,6 @@ function renderPer(message = '') {
     <label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <label>Turnos distintos al mes (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>
     <label>Pagas<select name="pagas">${opt(12, '12 (extras prorrateadas)', p.pagas ?? 12)}${opt(14, '14 (extras en julio y diciembre)', p.pagas ?? 12)}</select></label>
-    <label>Tu IRPF (%), el que sale en tu nómina<input name="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${p.irpf ?? ''}"></label>
     <label>Duración del contrato<select name="temporal">${opt('no', 'Indefinido', p.temporal ? 'si' : 'no')}${opt('si', 'Temporal', p.temporal ? 'si' : 'no')}</select></label>
     ${FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('')}
   </div>
@@ -409,7 +409,6 @@ $('#tab-per').addEventListener('change', async e => {
     if (el.value !== '' && +el.value >= 0) own[key] = +el.value; else delete own[key];
   }
   else if (group === 'pagas') state.profile.pagas = +el.value;
-  else if (group === 'irpf') state.profile.irpf = el.value === '' ? null : Math.min(60, Math.max(0, +el.value));
   else if (group === 'temporal') state.profile.temporal = el.value === 'si';
   else if (group === 'level') state.profile.level = +el.value;
   else if (group === 'shiftCount') state.profile.shiftCount = el.value === '' ? null : +el.value;
@@ -448,6 +447,10 @@ $('#tab-res').addEventListener('change', e => {
   }
   if (id === 'prod') (state.profile.productivity ??= {})[month] = +value;
   else if (id === 'base') (state.profile.baseDays ??= {})[month] = value === '' ? 30 : Math.min(30, Math.max(0, +value));
+  else if (id === 'irpf') {
+    const own = state.profile.irpfMonth ??= {};
+    if (value === '') delete own[month]; else own[month] = Math.min(60, Math.max(0, +value));
+  }
   else if (id === 'itbase') (state.profile.itBase ??= {})[month] = Math.max(0, +value);
   else return;
   persist(); renderRes();
@@ -498,7 +501,7 @@ function openStart(error = '') {
     <label hidden>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>
     ${select('temporal', 'Duración del contrato', [['no', 'Indefinido'], ['si', 'Temporal']], p.temporal === undefined ? '' : p.temporal ? 'si' : 'no')}
     ${select('pagas', 'Pagas', [[12, '12 (extras prorrateadas)'], [14, '14 (extras en julio y diciembre)']], p.pagas ?? '')}
-    <label>IRPF (%)<input name="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" required value="${p.irpf ?? ''}"></label>
+    <label>IRPF actual (%), luego se cambia cada mes en Resumen<input name="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" required value="${p.irpf ?? ''}"></label>
     <p class="mut">Pluses fijos: marca solo los que cobres.</p>
     ${FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('')}
     <button class="main wide">Guardar y empezar</button>
