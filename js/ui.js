@@ -261,8 +261,10 @@ function renderRes() {
     const current = state.profile.productivity?.[month] ?? 0;
     body += `<div class="card"><label>Plus de productividad del ${quarter}º trimestre (art. 26.14)<select id="prod">${[[0, 'No lo he cobrado / no lo sé'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [100, 'Completo (100 %)']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
   }
-  if (state.profile.fixed.supervision || state.profile.fixed.jefatura) {
-    body += `<div class="card"><label>Días de salario base de este mes en la nómina (30 si es completo): prorratean la supervisión<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label></div>`;
+  {
+    body += `<div class="card"><label>Días de salario base de este mes en la nómina (30 si es completo; con baja, menos)<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label>
+      <label>Base por incapacidad temporal (solo con baja; está al pie de la nómina)<input id="itbase" type="number" inputmode="decimal" min="0" step="0.01" value="${state.profile.itBase?.[month] ?? ''}"></label>
+      <p class="mut">No se calcula la prestación por baja que se cobra a partir del 4º día.</p></div>`;
   }
   try { body = payslipCard() + compareCard() + body + yearSummaryCard(); } catch { /* el aviso ya sale arriba */ }
   $('#tab-res').innerHTML = monthBar() + body;
@@ -446,6 +448,7 @@ $('#tab-res').addEventListener('change', e => {
   }
   if (id === 'prod') (state.profile.productivity ??= {})[month] = +value;
   else if (id === 'base') (state.profile.baseDays ??= {})[month] = value === '' ? 30 : Math.min(30, Math.max(0, +value));
+  else if (id === 'itbase') (state.profile.itBase ??= {})[month] = Math.max(0, +value);
   else return;
   persist(); renderRes();
 });

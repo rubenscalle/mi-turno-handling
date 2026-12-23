@@ -35,7 +35,7 @@ export const TARIFAS = {
 // técnicos ni administrativos: sus horas extra y perentorias siguen con el importe de 2025.
 const t26 = structuredClone(TARIFAS[2025]);
 Object.assign(t26, {
-  noche: 1.69, nocheEnPerentoria: 1.69, festivo: 2.99, domingo: 2.94, madrugue: 6.74, transporte: 2.97, manutencion: 6.74,
+  noche: 1.69, nocheEnPerentoria: 1.68, festivo: 2.99, domingo: 2.94, madrugue: 6.74, transporte: 2.97, manutencion: 6.74,
   fraccionada: [11.88, 15.45, 17.84],
   turnos: { 2: 85.96, 3: 114.61, 4: 131.81, 5: 149.00 },
   productividad: 94.35, multitask: 31.45, supervision: 80.23, jefatura: 138.28, ftp: 103.15, irregular: 149.00,

@@ -198,11 +198,13 @@ export function prenomina(days, month, profile, overrides = {}) {
   // con 14 pagas se cotiza la prorrata cada mes y la paga no vuelve a cotizar
   const extraPay = pagas === 14 && (m === 7 || m === 12) ? monthly : 0;
   const base = gross - extraPay + (pagas === 14 ? Math.round(monthly / 6) : 0);
-  const line = (label, rate, on, id) => ({ id, label, rate, amount: Math.round(on * rate / 100) / 100 });
-  const deducciones = contributions(profile).map(([label, rate, id]) => line(label, rate, base, id));
+  // la base por incapacidad temporal cotiza pero no paga IRPF; la nómina redondea cada base por separado
+  const itBase = cents(profile.itBase?.[month] ?? 0);
+  const line = (label, rate, on, id, it = 0) => ({ id, label, rate, amount: (Math.round(on * rate / 100) + Math.round(it * rate / 100)) / 100 });
+  const deducciones = contributions(profile).map(([label, rate, id]) => line(label, rate, base, id, itBase));
   if (profile.irpf != null) deducciones.push(line('IRPF', profile.irpf, gross, 'irpf'));
   const deducted = deducciones.reduce((a, l) => a + cents(l.amount), 0);
-  return { devengos, deducciones, gross: gross / 100, base: base / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
+  return { devengos, deducciones, gross: gross / 100, base: (base + itBase) / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
 }
 
 // Conceptos que pueden venir en la nómina aunque la app no los haya calculado este mes.
