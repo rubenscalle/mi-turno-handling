@@ -146,7 +146,7 @@ export function vacationPay(days, year, profile, overrides = {}) {
 }
 
 // Lo que se cobra al mes siguiente de generarlo (art. 28 y 26.15); el resto de fijos, en el propio mes.
-const NEXT_MONTH = ['noche', 'festivo', 'domingo', 'madrugue', 'transporte', 'manutencion', 'fraccionada', 'extra', 'complementaria', 'perentoria', 'perentoriaNoche', 'multitask', 'productividad'];
+const NEXT_MONTH = ['noche', 'festivo', 'domingo', 'madrugue', 'transporte', 'manutencion', 'fraccionada', 'extra', 'complementaria', 'perentoria', 'perentoriaNoche', 'multitask', 'productividad', 'turnicidad'];
 
 export function payslip(days, month, profile, overrides = {}) {
   const [y, m] = month.split('-').map(Number);

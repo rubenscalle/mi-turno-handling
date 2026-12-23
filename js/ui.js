@@ -210,7 +210,7 @@ function payslipCard() {
     <label>IRPF de ${monthName(month)} (%, opcional)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${s.irpf ?? ''}"></label>
     ${!s.irpf ? '<small>Sin IRPF: solo se restan las cotizaciones.</small>' : state.profile.irpfMonth?.[month] === undefined ? '<small>Arrastrado de antes: cámbialo si tu nómina de este mes trae otro.</small>' : ''}
     ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base y horas extra, complementarias y perentorias de 2026 de tu grupo estimados a partir de 2025: sin confirmar con una tabla.</div>' : ''}
-    <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>${s.extraPay ? `<div class="card"><h2>${s.extraPay.label}</h2><small>Recibo aparte de la nómina</small>
+    <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario y turnicidad de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>${s.extraPay ? `<div class="card"><h2>${s.extraPay.label}</h2><small>Recibo aparte de la nómina</small>
     ${row('Bruto', s.extraPay.gross)}${s.irpf ? row(`IRPF <small>(${num(s.irpf)} %)</small>`, s.extraPay.irpf) : ''}
     <div class="row sum"><b>Líquido</b><b>${euro(s.extraPay.net)}</b></div>
     <p class="mut">Supone el semestre completo${state.profile.contract === 'parcial' ? ': cada mes cuenta con la jornada que hayas puesto, o la del contrato' : ''}. No está sumada en la nómina de arriba.</p></div>` : ''}`;
@@ -255,7 +255,7 @@ function renderRes() {
       (s.lines.length ? `<div class="card row"><span>Horas del mes</span><b>${worked(s)}</b></div><div class="card row hero"><span>Total variables<br><small>bruto</small></span><span class="total">${euro(s.total)}</span></div>` + s.lines.map(l => `<div class="card"><div class="row"><b>${esc(l.label)}</b><b>${euro(l.amount)}</b></div>
         <small>${num(l.qty)} ${plural(l.unit, l.qty)} · ${esc(l.article)}</small>${l.note ? `<div class="warn">${esc(l.note)}</div>` : ''}</div>`).join('')
         : '<p>No hay turnos apuntados este mes.</p>') +
-      '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); supervisión y otros fijos, en la del propio mes (el mes de la turnicidad, sin confirmar). Orientativo.</p>';
+      '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); la turnicidad, también; supervisión y otros fijos, en la del propio mes. Orientativo.</p>';
     const v = vacationPay(allDays(), month.slice(0, 4), state.profile, state.overrides);
     if (v.base) body += `<div class="card"><div class="row"><b>Variable en vacaciones ${month.slice(0, 4)}</b><b>${euro(v.total)}</b></div>
       <small>${v.days} días naturales × ${euro(v.perDay)} · art. 37 (cambia los días en Perfil)</small>
