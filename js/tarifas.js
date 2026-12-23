@@ -39,6 +39,8 @@ t26.perentoria.aux = [19.77, 23.42, 24.12, 24.60, 25.09, 26.09, 27.13];
 t26.base.aux = [19343.52, 22907.89, 23596.68, 24068.61, 24540.55, 25522.17, 26543.06];
 // sin tabla 2026 para estos grupos: 2025 con el 1 % y el 3,8 %, que reproduce la de auxiliares
 for (const g of ['tec', 'admin']) t26.base[g] = t26.base[g].map(x => Math.round(Math.round(x * 101) * 1.038) / 100);
+// estimadas: horas de técnicos y administrativos con el 1 % y el 3,8 % sobre 2025
+for (const k of ['extra', 'perentoria']) for (const g of ['tec', 'admin']) t26[k][g] = t26[k][g].map(x => Math.round(x * 101 * 1.038) / 100);
 TARIFAS[2026] = t26;
 
 export function tarifaFor(year, overrides = {}) {

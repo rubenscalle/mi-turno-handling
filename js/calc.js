@@ -116,7 +116,7 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
   const pct = /-(03|06|09|12)$/.test(month) ? profile.productivity?.[month] : 0;
   if (pct) add('productividad', `Productividad trimestral (${pct} %)`, 1, 'trimestre', Math.round(cents(t.productividad) * pct / 100), 'art. 26.14');
   if (year === 2026 && profile.group !== 'aux') {
-    for (const l of lines) if (['extra', 'perentoria', 'perentoriaNoche'].includes(l.id) && !l.note) l.note = 'Importe de 2025: aún sin confirmar para 2026';
+    for (const l of lines) if (['extra', 'perentoria', 'perentoriaNoche'].includes(l.id) && !l.note) l.note = 'Precio estimado: 2025 con la subida de 2026, sin confirmar con una tabla';
   }
   const workedMin = list.reduce((a, d) => a + shiftMinutes(d), 0);
   return { workedMin, workedDays: list.length, lines, total: lines.reduce((a, l) => a + cents(l.amount), 0) / 100, tarifaYear: year, fallback };

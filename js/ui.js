@@ -207,7 +207,7 @@ function payslipCard() {
     <div class="row sum"><b>Total a deducir</b><b>${euro(s.deducted)}</b></div>
     <div class="row sum"><b>${state.profile.irpf == null ? 'Neto antes de IRPF' : 'Líquido a percibir'}</b><span class="total">${euro(s.net)}</span></div>
     ${state.profile.irpf == null ? '<div class="warn">Pon tu IRPF en Perfil para ver lo que cobras.</div>' : ''}
-    ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base 2026 de tu grupo calculado a partir de 2025: sin confirmar con una tabla.</div>' : ''}
+    ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base y horas extra y perentorias de 2026 de tu grupo estimados a partir de 2025: sin confirmar con una tabla.</div>' : ''}
     <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>`;
 }
 function yearSummaryCard() {
