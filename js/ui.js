@@ -1,4 +1,4 @@
-import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, prenomina, comparePayslip, yearSummary } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, NEXT_MONTH, prenomina, comparePayslip, yearSummary } from './calc.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
 import { rotate, markRange } from './rotation.js';
@@ -200,6 +200,7 @@ function payslipCard() {
   const row = (label, amount) => `<div class="row"><span>${label}</span><b>${euro(amount)}</b></div>`;
   return `<div class="card"><h2>Prenómina de ${monthName(month)}</h2>
     ${state.profile.contract === 'parcial' ? `<label>Jornada de ${monthName(month)} (%, la de tu nómina)<input id="jornadames" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${s.jornada}"></label>` : ''}
+    <p class="mut">Las variables y la turnicidad de esta prenómina son las de <b>${monthName(shift(month, -1))}</b>. El salario y los demás fijos, de ${monthName(month)}.</p>
     <small>Devengos</small>
     ${s.devengos.map(l => row(`${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}`, l.amount)).join('')}
     <div class="row sum"><b>Total devengado</b><b>${euro(s.gross)}</b></div>
@@ -247,13 +248,23 @@ function yearSummaryCard() {
     ${s.tags.sindical ? '<p class="mut">Las horas de cada marca son las del turno entero marcado.</p>' : ''}</details>`;
 }
 
+// lo generado en el mes, separado según en qué nómina se cobra
+function generated(lines) {
+  const name = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long' });
+  return [[shift(month, 1), lines.filter(l => NEXT_MONTH.includes(l.id))], [month, lines.filter(l => !NEXT_MONTH.includes(l.id))]]
+    .filter(([, list]) => list.length)
+    .map(([paid, list]) => `<div class="card row hero"><span>Generado en ${name(month)}<br><b>Se cobra en ${name(paid)}</b><br><small>bruto</small></span><span class="total">${euro(list.reduce((a, l) => a + Math.round(l.amount * 100), 0) / 100)}</span></div>` +
+      list.map(l => `<div class="card"><div class="row"><b>${esc(l.label)}</b><b>${euro(l.amount)}</b></div>
+        <small>${num(l.qty)} ${plural(l.unit, l.qty)} · ${esc(l.article)} · se cobra en ${name(paid)}</small>${l.note ? `<div class="warn">${esc(l.note)}</div>` : ''}</div>`).join(''))
+    .join('');
+}
+
 function renderRes() {
   let body;
   try {
     const s = monthSummary(allDays(), month, state.profile, state.overrides);
     body = (s.fallback ? `<div class="warn">No hay tarifas de ${month.slice(0, 4)}: se usan las de ${s.tarifaYear}. Comprueba los importes en Perfil.</div>` : '') +
-      (s.lines.length ? `<div class="card row"><span>Horas del mes</span><b>${worked(s)}</b></div><div class="card row hero"><span>Total variables<br><small>bruto</small></span><span class="total">${euro(s.total)}</span></div>` + s.lines.map(l => `<div class="card"><div class="row"><b>${esc(l.label)}</b><b>${euro(l.amount)}</b></div>
-        <small>${num(l.qty)} ${plural(l.unit, l.qty)} · ${esc(l.article)}</small>${l.note ? `<div class="warn">${esc(l.note)}</div>` : ''}</div>`).join('')
+      (s.lines.length ? `<div class="card row"><span>Horas del mes</span><b>${worked(s)}</b></div>` + generated(s.lines)
         : '<p>No hay turnos apuntados este mes.</p>') +
       '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); la turnicidad, también; supervisión y otros fijos, en la del propio mes. Orientativo.</p>';
     const v = vacationPay(allDays(), month.slice(0, 4), state.profile, state.overrides);
