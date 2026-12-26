@@ -192,13 +192,29 @@ export function irpfFor(profile, month) {
   return last ? profile.irpfMonth[last] : profile.irpf ?? null;
 }
 
+// Jornada de un mes a tiempo parcial: la escrita a mano; si no, las horas del calendario sobre
+// 155,63 (jornada completa de un mes en la nómina); sin turnos, la del contrato.
+// Las bajas y permisos cuentan (la baja se descuenta aparte, en días de salario); cada día de vacaciones, 8 h.
+export function jornadaFor(days, profile, month) {
+  if (profile.contract !== 'parcial') return { value: 100, source: 'completa' };
+  const own = profile.jornadaMonth?.[month];
+  if (own !== undefined) return { value: own, source: 'mano' };
+  const minutes = yearMinutes(days, month, '9999');
+  if (minutes) {
+    const hours = minutes / 60 + 8 * days.filter(d => d.date.startsWith(month) && d.type === 'vacaciones').length;
+    return { value: Math.min(100, Math.round(hours / 155.63 * 10000) / 100), source: 'calendario', hours };
+  }
+  return { value: profile.jornada ?? null, source: 'contrato' };
+}
+
 // Prenómina: salario base y pagas (art. 25) más los pluses, menos cotizaciones e IRPF.
 export function prenomina(days, month, profile, overrides = {}) {
   const [y, m] = month.split('-').map(Number);
   const { tarifa, year, fallback } = tarifaFor(y, overrides);
   const part = profile.contract === 'parcial';
-  // con ampliaciones la jornada cambia cada mes: la del mes manda sobre la del contrato
-  const jornada = part ? profile.jornadaMonth?.[month] ?? profile.jornada ?? null : 100;
+  // la jornada cambia cada mes: la anual es la del contrato, la nómina sigue las horas del mes
+  const origin = jornadaFor(days, profile, month);
+  const jornada = origin.value;
   const share = jornada === null ? NaN : jornada / 100;
   if (isNaN(share)) throw new Error('Pon tu porcentaje de jornada en Perfil.');
   const monthly = Math.round(cents(tarifa.base[profile.group][profile.level]) * share / 14);
@@ -223,14 +239,14 @@ export function prenomina(days, month, profile, overrides = {}) {
     // cada mes del semestre aporta la sexta parte de su salario base, con la jornada de ese mes
     let sixths = 0;
     for (let k = m - 5; k <= m; k++) {
-      const pct = part ? profile.jornadaMonth?.[`${y}-${String(k).padStart(2, '0')}`] ?? profile.jornada ?? jornada : 100;
+      const pct = part ? jornadaFor(days, profile, `${y}-${String(k).padStart(2, '0')}`).value ?? jornada : 100;
       sixths += Math.round(cents(tarifa.base[profile.group][profile.level]) * pct / 100 / 14);
     }
     const amount = Math.round(sixths / 6);
     const tax = Math.round(amount * (irpf ?? 0) / 100);
     extraPay = { label: m === 7 ? 'Paga extra de verano' : 'Paga extra de Navidad', gross: amount / 100, irpf: tax / 100, net: (amount - tax) / 100 };
   }
-  return { jornada, extraPay, irpf, devengos, deducciones, gross: gross / 100, base: (base + itBase) / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
+  return { jornada, origin, extraPay, irpf, devengos, deducciones, gross: gross / 100, base: (base + itBase) / 100, deducted: deducted / 100, net: (gross - deducted) / 100, pagas, year, fallback };
 }
 
 // Conceptos que pueden venir en la nómina aunque la app no los haya calculado este mes.

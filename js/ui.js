@@ -199,7 +199,8 @@ function payslipCard() {
   catch (e) { return `<div class="warn">${esc(e.message)}</div>`; }
   const row = (label, amount) => `<div class="row"><span>${label}</span><b>${euro(amount)}</b></div>`;
   return `<div class="card"><h2>Prenómina de ${monthName(month)}</h2>
-    ${state.profile.contract === 'parcial' ? `<label>Jornada de ${monthName(month)} (%, la de tu nómina)<input id="jornadames" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${s.jornada}"></label>` : ''}
+    ${state.profile.contract === 'parcial' ? `<label>Jornada de ${monthName(month)} (%, la de tu nómina)<input id="jornadames" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${s.jornada}"></label>
+    <small>${s.origin.source === 'calendario' ? `Calculada con ${num(s.origin.hours)} h del calendario sobre 155,63. Si tu nómina trae otra, escríbela.` : s.origin.source === 'mano' ? 'Escrita a mano. Borra la casilla para volver al cálculo automático.' : 'No hay turnos este mes: se usa la del contrato.'}</small>` : ''}
     <p class="mut">Las variables y la turnicidad de esta prenómina son las de <b>${monthName(shift(month, -1))}</b>. El salario y los demás fijos, de ${monthName(month)}.</p>
     <small>Devengos</small>
     ${s.devengos.map(l => row(`${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}`, l.amount)).join('')}
@@ -214,7 +215,7 @@ function payslipCard() {
     <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario y turnicidad de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>${s.extraPay ? `<div class="card"><h2>${s.extraPay.label}</h2><small>Recibo aparte de la nómina</small>
     ${row('Bruto', s.extraPay.gross)}${s.irpf ? row(`IRPF <small>(${num(s.irpf)} %)</small>`, s.extraPay.irpf) : ''}
     <div class="row sum"><b>Líquido</b><b>${euro(s.extraPay.net)}</b></div>
-    <p class="mut">Supone el semestre completo${state.profile.contract === 'parcial' ? ': cada mes cuenta con la jornada que hayas puesto, o la del contrato' : ''}. No está sumada en la nómina de arriba.</p></div>` : ''}`;
+    <p class="mut">Supone el semestre completo${state.profile.contract === 'parcial' ? ': cada mes cuenta con su jornada (escrita, calculada con el calendario o la del contrato)' : ''}. No está sumada en la nómina de arriba.</p></div>` : ''}`;
 }
 const diffText = r => r.diff === null ? '' : r.diff === 0 ? 'Coincide' : `${r.diff > 0 ? 'La nómina trae' : 'En la nómina faltan'} ${euro(Math.abs(r.diff))}${r.diff > 0 ? ' más' : ''}`;
 function comparison() {
