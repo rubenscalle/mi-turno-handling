@@ -13,7 +13,7 @@ function validDay(key, d) {
     Array.isArray(d.segments) && d.segments.length <= 2 &&
     (d.type === undefined ? d.segments.length >= 1 : ['libre', 'vacaciones'].includes(d.type) && d.segments.length === 0) &&
     d.segments.every(x => isObj(x) && time.test(x.start) && time.test(x.end)) &&
-    optional(d.tag, v => d.type === undefined && ['tarde', 'falta', 'baja', 'accidente', 'permiso', 'sindical', 'suspension', 'cambio', 'arco', 'formacion'].includes(v)) &&
+    optional(d.tag, v => d.type === undefined && ['tarde', 'falta', 'baja', 'accidente', 'permiso', 'sindical', 'suspension', 'cambio', 'arco', 'formacion', 'curso'].includes(v)) &&
     ['holiday', 'holidayNext'].every(k => optional(d[k], v => typeof v === 'boolean')) &&
     ['vacMin', 'extraMin', 'complementariaMin', 'perentoriaMin', 'perentoriaNocheMin'].every(k => optional(d[k], amount));
 }

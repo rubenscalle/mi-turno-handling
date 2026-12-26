@@ -41,7 +41,7 @@ const monthTotal = () => (monthHours().workedMin + leaveMinutes() + vacationMinu
 const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixed: {} }, state.overrides);
 const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
 const TAGS = { falta: 'Falta no justificada', baja: 'Baja IT', accidente: 'Baja accidente laboral', tarde: 'Llegada tarde', permiso: 'Permiso retribuido / paternidad / maternidad',
-  sindical: 'Crédito sindical', suspension: 'Fin de contrato / suspensión', cambio: 'Cambio de turno / libre por cómputo', arco: 'Arco ad hoc', formacion: 'Formación' };
+  sindical: 'Crédito sindical', suspension: 'Fin de contrato / suspensión', cambio: 'Cambio de turno / libre por cómputo', arco: 'Arco ad hoc', formacion: 'Formación', curso: 'Permiso completo o parcial (con pluses)' };
 const countOff = type => Object.values(state.days).filter(d => d.date.startsWith(month) && d.type === type).length;
 const monthName = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
 const shift = (m, d) => { const [y, mm] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mm - 1 + d, 1)); return t.toISOString().slice(0, 7); };
