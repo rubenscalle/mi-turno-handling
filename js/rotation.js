@@ -25,7 +25,7 @@ export function markRange(days, from, until, tag) {
     if (date > until) break;
     if (!days[date]?.segments.length) { skipped++; continue; }
     const day = { ...days[date] };
-    delete day.rot; delete day.tag;
+    delete day.rot; delete day.pdf; delete day.tag;
     if (tag) day.tag = tag;
     out[date] = day;
   }

@@ -106,9 +106,9 @@ function openImport() {
   const form = dlg.querySelector('form');
   const warn = text => { const w = dlg.querySelector('.warn'); w.textContent = text; w.hidden = !text; };
   let found, target;
-  const show = i => {
+  const show = (i, overwrite = false) => {
     const match = found.matches[i];
-    const r = importDays(state.days, target, match.days);
+    const r = importDays(state.days, target, match.days, overwrite);
     const list = Object.values(r.set);
     const shifts = list.filter(d => !d.type);
     const hours = Math.round(yearMinutes(shifts, target.slice(0, 4), '9999') / 60 * 100) / 100;
@@ -122,9 +122,13 @@ function openImport() {
       ${marks.map(([l, n]) => `<div class="row"><span>${esc(l)}</span><span>${n}</span></div>`).join('')}
       ${unknown.length ? `<div class="warn">Color no reconocido los días ${unknown.join(', ')}: se cargan como turno normal, márcalos a mano.</div>` : ''}
       ${r.replaced || r.remove.length ? `<div class="warn">Se sustituyen ${r.replaced} días que ya tenías${r.remove.length ? ` y se quitan ${r.remove.length} de una importación anterior` : ''}.</div>` : ''}
+      ${r.kept.length || overwrite ? `<div class="warn">${overwrite ? 'Se sustituirá también lo que cambiaste a mano.' : `Cambiaste a mano los días ${r.kept.join(', ')} y el PDF trae otra cosa: se respeta lo tuyo. Si la empresa te ha cambiado el turno, márcalo abajo.`}</div>
+      <label><input type="checkbox" id="overwrite" ${overwrite ? 'checked' : ''}> Sustituir mis cambios por los del PDF</label>` : ''}
       <button type="button" class="main wide" data-a="load">Cargar en mi calendario</button>`;
+    const force = $('#overwrite');
+    if (force) force.onchange = e => { e.stopPropagation(); show(i, force.checked); };
     const pick = $('#who');
-    if (pick) pick.onchange = e => { e.stopPropagation(); show(+pick.value); };
+    if (pick) pick.onchange = e => { e.stopPropagation(); show(+pick.value, overwrite); };
     dlg.onclick = e => {
       const a = e.target.dataset?.a;
       if (a === 'close') dlg.close();
@@ -560,6 +564,12 @@ function openStart(error = '') {
   if (!dlg.open) dlg.showModal();
 }
 $('#start').addEventListener('cancel', e => e.preventDefault());
+
+// los datos están guardados en el móvil: recargar solo trae la última versión de la app
+$('#refresh').addEventListener('click', async () => {
+  try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* sin conexión se recarga con lo guardado */ }
+  location.reload();
+});
 
 renderCal();
 // Chrome deja cerrar a la segunda pulsación de «atrás»: se vuelve a abrir

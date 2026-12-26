@@ -38,3 +38,4 @@ dialog::backdrop{background:#0008}
 pre{white-space:pre-wrap;font:inherit;font-size:14px}
 summary{cursor:pointer;font-weight:600}
 .copy{text-align:center;font-size:12px}
+header{align-items:center}header h1{margin-right:auto}#refresh{min-width:44px;font-size:22px;line-height:1}

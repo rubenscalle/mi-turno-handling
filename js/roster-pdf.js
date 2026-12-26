@@ -27,13 +27,20 @@ export function colourMark([r, g, b]) {
 }
 
 // Días del PDF sobre los ya guardados del mes. list: [{day, start?, end?, mark}]
-export function importDays(days, month, list) {
+// Lo apuntado o cambiado a mano (ni del PDF ni de una rotación) se respeta, salvo que se pida sustituirlo.
+export function importDays(days, month, list, overwrite = false) {
   const set = {};
   let replaced = 0;
+  const kept = [];
   for (const { day, start, end, mark } of list) {
     const date = `${month}-${String(day).padStart(2, '0')}`;
     if (!start && mark !== 'vacaciones') continue;
     const old = days[date];
+    if (old && !old.pdf && !old.rot && !overwrite) {
+      const same = mark === 'vacaciones' ? old.type === 'vacaciones' : old.segments.length === 1 && old.segments[0].start === start && old.segments[0].end === end;
+      if (!same) kept.push(day);
+      continue;
+    }
     if (old) replaced++;
     if (mark === 'vacaciones') {
       // las horas que trae la casilla de vacaciones cuentan para la jornada del mes a tiempo parcial
@@ -49,8 +56,8 @@ export function importDays(days, month, list) {
     else if (old?.tag && old.segments.length === 1 && old.segments[0].start === start && old.segments[0].end === end) next.tag = old.tag;
     set[date] = next;
   }
-  const remove = Object.keys(days).filter(d => d.startsWith(month) && days[d].pdf && !set[d]);
-  return { set, remove, replaced };
+  const remove = Object.keys(days).filter(d => d.startsWith(month) && days[d].pdf && !list.some(x => (x.start || x.mark === 'vacaciones') && +d.slice(8) === x.day));
+  return { set, remove, replaced, kept };
 }
 
 const SCALE = 2;
