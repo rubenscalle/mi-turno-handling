@@ -34,14 +34,17 @@ export function importDays(days, month, list, overwrite = false) {
   const kept = [];
   for (const { day, start, end, mark } of list) {
     const date = `${month}-${String(day).padStart(2, '0')}`;
-    if (!start && mark !== 'vacaciones') continue;
+    // casilla sin horario en blanco, gris o sin color reconocido: día libre
+    const off = !start && ['', 'cambio', '?'].includes(mark);
+    if (!start && !off && mark !== 'vacaciones') continue;
     const old = days[date];
     if (old && !old.pdf && !old.rot && !overwrite) {
-      const same = mark === 'vacaciones' ? old.type === 'vacaciones' : old.segments.length === 1 && old.segments[0].start === start && old.segments[0].end === end;
+      const same = off ? old.type === 'libre' : mark === 'vacaciones' ? old.type === 'vacaciones' : old.segments.length === 1 && old.segments[0].start === start && old.segments[0].end === end;
       if (!same) kept.push(day);
       continue;
     }
     if (old) replaced++;
+    if (off) { set[date] = { date, type: 'libre', segments: [], pdf: true }; continue; }
     if (mark === 'vacaciones') {
       // las horas que trae la casilla de vacaciones cuentan para la jornada del mes a tiempo parcial
       const [a, b] = [start, end].map(t => t ? +t.slice(0, 2) * 60 + +t.slice(3) : NaN);
@@ -56,7 +59,7 @@ export function importDays(days, month, list, overwrite = false) {
     else if (old?.tag && old.segments.length === 1 && old.segments[0].start === start && old.segments[0].end === end) next.tag = old.tag;
     set[date] = next;
   }
-  const remove = Object.keys(days).filter(d => d.startsWith(month) && days[d].pdf && !list.some(x => (x.start || x.mark === 'vacaciones') && +d.slice(8) === x.day));
+  const remove = Object.keys(days).filter(d => d.startsWith(month) && days[d].pdf && !set[d] && !kept.includes(+d.slice(8)));
   return { set, remove, replaced, kept };
 }
 

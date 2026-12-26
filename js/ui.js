@@ -111,13 +111,15 @@ function openImport() {
     const r = importDays(state.days, target, match.days, overwrite);
     const list = Object.values(r.set);
     const shifts = list.filter(d => !d.type);
+    const vacations = list.filter(d => d.type === 'vacaciones').length;
+    const free = list.filter(d => d.type === 'libre').length;
     const hours = Math.round(yearMinutes(shifts, target.slice(0, 4), '9999') / 60 * 100) / 100;
     const marks = Object.entries(TAGS).map(([k, l]) => [l, shifts.filter(d => d.tag === k).length]).filter(([, n]) => n);
     // el total impreso cuenta todas las casillas con horario, también las de vacaciones
     const printed = Math.round(yearMinutes(match.days.filter(d => d.start).map(d => ({ date: `${target}-01`, segments: [d] })), target.slice(0, 4), '9999') / 60 * 100) / 100;
     const unknown = match.days.filter(d => d.mark === '?' && d.start).map(d => d.day);
     $('#preview').innerHTML = `${found.matches.length > 1 ? `<label>¿Quién eres?<select id="who">${found.matches.map((m, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>` : `<p><b>${esc(match.name)}</b></p>`}
-      <p>${monthName(target)}: <b>${shifts.length} turnos</b> (${num(hours)} h) y ${list.length - shifts.length} de vacaciones.</p>
+      <p>${monthName(target)}: <b>${shifts.length} turnos</b> (${num(hours)} h), ${vacations} de vacaciones y ${free} libres.</p>
       ${match.total !== null && Math.abs(match.total - printed) > 0.01 ? `<div class="warn">El PDF dice ${num(match.total)} h en tu fila y he leído ${num(printed)} h: revísalo.</div>` : ''}
       ${marks.map(([l, n]) => `<div class="row"><span>${esc(l)}</span><span>${n}</span></div>`).join('')}
       ${unknown.length ? `<div class="warn">Color no reconocido los días ${unknown.join(', ')}: se cargan como turno normal, márcalos a mano.</div>` : ''}
