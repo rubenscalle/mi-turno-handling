@@ -27,6 +27,7 @@ const worked = s => {
   const notes = [vac && `${vac} h de vacaciones`, sick && `aparte, ${num(sick)} h de baja IT`].filter(Boolean).join('; ');
   return `${num(s.workedMin / 60 + vac)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}${notes ? ` (${notes})` : ''}`;
 };
+const monthTotal = () => (monthHours().workedMin + vacationMinutes(Object.values(state.days), state.profile, month).minutes) / 60;
 const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixed: {} }, state.overrides);
 const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
 const TAGS = { falta: 'Falta no justificada', baja: 'Baja IT', accidente: 'Baja accidente laboral', tarde: 'Llegada tarde', permiso: 'Permiso retribuido / paternidad / maternidad',
@@ -46,7 +47,7 @@ function yearCard() {
   const left = target === null ? null : Math.round((target - done) * 100) / 100;
   const rest = left === null ? 'Pon tu porcentaje de jornada en Perfil para saber cuántas faltan.'
     : left > 0 ? `Te faltan <b>${num(left)} h</b> de ${num(target)} h.` : `Has cumplido las ${num(target)} h${left < 0 ? ` y llevas ${num(-left)} h de más` : ''}.`;
-  return `<div class="card"><div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small></div>`;
+  return `<div><div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small></div>`;
 }
 
 // la fecha de la última copia va en su propia clave: no forma parte de los datos
@@ -76,6 +77,8 @@ function backupCard() {
   return `<div class="warn">${last ? 'Hace más de 30 días de tu última copia de seguridad.' : 'Aún no has guardado ninguna copia de seguridad.'} Tus datos solo están en este móvil.<button class="wide" data-backup>Guardar copia ahora</button></div>`;
 }
 let notice = '';
+// los desplegables que se han abierto siguen así al cambiar de mes
+const opened = new Set();
 
 function renderCal() {
   const [y, m] = month.split('-').map(Number);
@@ -86,9 +89,21 @@ function renderCal() {
     const date = `${month}-${String(i).padStart(2, '0')}`;
     const day = state.days[date];
     const { holiday } = withHolidays(day ?? { date }, state.profile);
-    cells += `<button data-date="${date}" class="${day ? day.type ?? day.tag ?? 'work' : ''} ${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${day?.type ? `<i>${OFF[day.type]}</i>` : (day?.segments ?? []).map(s => `<i>${s.start}</i><i>${s.end}</i>`).join('')}</button>`;
+    // una etiqueta por tramo: entrada arriba y salida abajo, con color según la franja; la marca manda sobre la franja
+    const pill = (kind, top, bottom = '') => `<span class="pill ${kind}"><i>${top}</i><i>${bottom}</i></span>`;
+    const band = start => start < '09:00' ? 'manana' : start < '13:00' ? 'dia' : 'tarde-turno';
+    const hour = t => t.replace(/^0/, '');
+    const content = day?.type ? pill(day.type, OFF[day.type], day.vacMin ? `${num(day.vacMin / 60)} h` : '')
+      : (day?.segments ?? []).map(s => pill(day.tag ?? band(s.start), hour(s.start), hour(s.end))).join('');
+    cells += `<button data-date="${date}" class="${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${content}</button>`;
   }
-  $('#tab-cal').innerHTML = monthBar() + backupCard() + (notice ? `<div class="warn">${esc(notice)}</div>` : '') + `<div class="grid">${cells}</div><button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button><div class="card row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="card row"><span>Días libres: <b>${countOff('libre')}</b></span><span>Vacaciones: <b>${countOff('vacaciones')}</b></span></div>${yearCard()}<p class="mut">Toca un día para apuntar tu turno. Borde rojo: festivo (elige el sitio en Perfil).</p><p class="legend">${Object.entries({ ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p>`;
+  const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${opened.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
+  $('#tab-cal').innerHTML = monthBar() + backupCard() + (notice ? `<div class="warn">${esc(notice)}</div>` : '') + `<div class="card grid">${cells}</div>` +
+    fold('mes', `Resumen del mes <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${countOff('libre')}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`) +
+    fold('anio', 'Horas del año', yearCard()) +
+    fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button>') +
+    fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
+  for (const d of document.querySelectorAll('#tab-cal details[data-fold]')) d.ontoggle = () => d.open ? opened.add(d.dataset.fold) : opened.delete(d.dataset.fold);
   notice = '';
 }
 
