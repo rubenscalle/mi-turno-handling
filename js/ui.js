@@ -1,4 +1,4 @@
-import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary } from './calc.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
 import { rotate, markRange } from './rotation.js';
@@ -63,14 +63,19 @@ function cycleCard(year) {
   const vac = saved.vac ?? vacDefault;
   const opt = (v, l, current) => `<option value="${v}" ${String(v) === String(current) ? 'selected' : ''}>${l}</option>`;
   const positions = [...Array(work + off)].map((_, i) => [i + 1, i < work ? `${i + 1}º día de trabajo` : `${i - work + 1}º día libre`]);
-  const r = saved.pos ? rotationYear(+year, rot, saved.pos, vac) : null;
+  const found = detectRotation(Object.values(state.days), year, rot);
+  const pos = saved.pos ?? found.pos;
+  const hours = saved.hours ?? found.hours ?? 8;
+  const r = pos ? rotationYear(+year, rot, pos, vac, hours) : null;
   const row = (label, value) => `<div class="row"><span>${label}</span><b>${value}</b></div>`;
   return `<hr><b>Exceso de jornada ${year}</b>
     <label>Rotación<select data-cycle="rot">${Object.keys(CYCLES).map(k => opt(k, k, rot)).join('')}</select></label>
-    <label>El 1 de enero es mi…<select data-cycle="pos"><option value="">Elige…</option>${positions.map(([v, l]) => opt(v, l, saved.pos)).join('')}</select></label>
+    <label>El 1 de enero es mi…<select data-cycle="pos"><option value="">Elige…</option>${positions.map(([v, l]) => opt(v, l, pos)).join('')}</select></label>
+    ${!saved.pos && found.pos ? '<small>Leído de tu enero. Cámbialo si no es así.</small>' : ''}
+    <label>Horas de cada turno<input type="number" inputmode="decimal" min="1" max="12" step="0.25" data-cycle="hours" value="${hours}"></label>
     <label>Turnos de vacaciones al año<input type="number" inputmode="numeric" min="0" max="40" data-cycle="vac" value="${vac}"></label>
-    ${r ? row(`${r.shifts} turnos × 8 h`, `${num(r.total)} h`) + row(`Vacaciones (${vac} × 8 h)`, `− ${num(r.vacation)} h`) + row('Te quedan', `${num(r.net)} h`) + row('Jornada del convenio', '− 1712 h') +
-      `<div class="row sum"><b>${r.excess >= 0 ? 'Exceso de jornada' : 'Te faltan'}</b><span class="total">${num(Math.abs(r.excess))} h</span></div>${r.excess > 0 ? row('Equivale en turnos de 8 h', num(r.excess / 8)) : ''}` : '<p class="mut">Elige en qué día de tu rotación cae el 1 de enero.</p>'}
+    ${r ? row(`${r.shifts} turnos × ${num(hours)} h`, `${num(r.total)} h`) + row(`Vacaciones (${vac} × ${num(hours)} h)`, `− ${num(r.vacation)} h`) + row('Te quedan', `${num(r.net)} h`) + row('Jornada del convenio', '− 1712 h') +
+      `<div class="row sum"><b>${r.excess >= 0 ? 'Exceso de jornada' : 'Te faltan'}</b><span class="total">${num(Math.abs(r.excess))} h</span></div>${r.excess > 0 ? row(`Equivale en turnos de ${num(hours)} h`, num(r.excess / hours)) : ''}` : '<p class="mut">Elige en qué día de tu rotación cae el 1 de enero.</p>'}
     <small>Cuenta la rotación completa de enero a diciembre. No tiene en cuenta festivos, cambios de turno, bajas ni permisos.</small>`;
 }
 
@@ -643,6 +648,7 @@ $('#tab-cal').addEventListener('change', e => {
     const own = (state.profile.cycle ??= {})[month.slice(0, 4)] ??= {};
     if (cycle === 'rot') { own.rot = e.target.value; delete own.pos; delete own.vac; }
     else if (e.target.value === '') delete own[cycle];
+    else if (cycle === 'hours') own.hours = Math.min(12, Math.max(1, +e.target.value));
     else own[cycle] = Math.min(40, Math.max(0, Math.round(+e.target.value)));
     persist(); renderCal();
     return;
