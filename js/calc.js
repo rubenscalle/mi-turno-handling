@@ -274,3 +274,16 @@ export function comparePayslip(s, real = {}) {
     net: row('liquido', 'Líquido a percibir', s.net),
   };
 }
+
+// Rotaciones con turnos de 8 h: días de trabajo, días libres y turnos de vacaciones (art. 38).
+export const CYCLES = { '6x3': [6, 3, 21], '4x2': [4, 2, 21], '5x2': [5, 2, 22] };
+
+// Exceso de jornada de un año siguiendo la rotación. pos: qué día del ciclo cae el 1 de enero (1 = primer turno).
+export function rotationYear(year, cycle, pos, vacationShifts) {
+  const [work, off] = CYCLES[cycle];
+  const days = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 864e5;
+  let shifts = 0;
+  for (let i = 0; i < days; i++) if ((pos - 1 + i) % (work + off) < work) shifts++;
+  const total = shifts * 8, vacation = vacationShifts * 8;
+  return { shifts, total, vacation, net: total - vacation, excess: total - vacation - 1712 };
+}
