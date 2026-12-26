@@ -27,6 +27,12 @@ const worked = s => {
   const notes = [vac && `${vac} h de vacaciones`, sick && `aparte, ${num(sick)} h de baja IT`].filter(Boolean).join('; ');
   return `${num(s.workedMin / 60 + vac)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}${notes ? ` (${notes})` : ''}`;
 };
+// marcados como libres más los huecos, si el mes ya tiene turnos
+const freeDays = () => {
+  const mine = Object.values(state.days).filter(d => d.date.startsWith(month));
+  const [y, m] = month.split('-').map(Number);
+  return countOff('libre') + (mine.some(d => d.segments.length) ? new Date(Date.UTC(y, m, 0)).getUTCDate() - mine.length : 0);
+};
 const monthTotal = () => (monthHours().workedMin + vacationMinutes(Object.values(state.days), state.profile, month).minutes) / 60;
 const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixed: {} }, state.overrides);
 const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
@@ -64,18 +70,16 @@ function cycleCard(year) {
   const opt = (v, l, current) => `<option value="${v}" ${String(v) === String(current) ? 'selected' : ''}>${l}</option>`;
   const positions = [...Array(work + off)].map((_, i) => [i + 1, i < work ? `${i + 1}º día de trabajo` : `${i - work + 1}º día libre`]);
   const found = detectRotation(Object.values(state.days), year, rot);
-  const pos = saved.pos ?? found.pos;
-  const hours = saved.hours ?? found.hours ?? 8;
-  const r = pos ? rotationYear(+year, rot, pos, vac, hours) : null;
+  const pos = saved.pos ?? found;
+  const r = pos ? rotationYear(+year, rot, pos, vac) : null;
   const row = (label, value) => `<div class="row"><span>${label}</span><b>${value}</b></div>`;
   return `<hr><b>Exceso de jornada ${year}</b>
     <label>Rotación<select data-cycle="rot">${Object.keys(CYCLES).map(k => opt(k, k, rot)).join('')}</select></label>
     <label>El 1 de enero es mi…<select data-cycle="pos"><option value="">Elige…</option>${positions.map(([v, l]) => opt(v, l, pos)).join('')}</select></label>
-    ${!saved.pos && found.pos ? '<small>Leído de tu enero. Cámbialo si no es así.</small>' : ''}
-    <label>Horas de cada turno<input type="number" inputmode="decimal" min="1" max="12" step="0.25" data-cycle="hours" value="${hours}"></label>
+    ${!saved.pos && found ? '<small>Leído de tu enero. Cámbialo si no es así.</small>' : ''}
     <label>Turnos de vacaciones al año<input type="number" inputmode="numeric" min="0" max="40" data-cycle="vac" value="${vac}"></label>
-    ${r ? row(`${r.shifts} turnos × ${num(hours)} h`, `${num(r.total)} h`) + row(`Vacaciones (${vac} × ${num(hours)} h)`, `− ${num(r.vacation)} h`) + row('Te quedan', `${num(r.net)} h`) + row('Jornada del convenio', '− 1712 h') +
-      `<div class="row sum"><b>${r.excess >= 0 ? 'Exceso de jornada' : 'Te faltan'}</b><span class="total">${num(Math.abs(r.excess))} h</span></div>${r.excess > 0 ? row(`Equivale en turnos de ${num(hours)} h`, num(r.excess / hours)) : ''}` : '<p class="mut">Elige en qué día de tu rotación cae el 1 de enero.</p>'}
+    ${r ? row(`${r.shifts} turnos × 8 h`, `${num(r.total)} h`) + row(`Vacaciones (${vac} × 8 h)`, `− ${num(r.vacation)} h`) + row('Te quedan', `${num(r.net)} h`) + row('Jornada del convenio', '− 1712 h') +
+      `<div class="row sum"><b>${r.excess >= 0 ? 'Exceso de jornada' : 'Te faltan'}</b><span class="total">${num(Math.abs(r.excess))} h</span></div>${r.excess > 0 ? row('Equivale en turnos de 8 h', num(r.excess / 8)) : ''}` : '<p class="mut">Elige en qué día de tu rotación cae el 1 de enero.</p>'}
     <small>Cuenta la rotación completa de enero a diciembre. No tiene en cuenta festivos, cambios de turno, bajas ni permisos.</small>`;
 }
 
@@ -137,6 +141,7 @@ function renderCal() {
   const [y, m] = month.split('-').map(Number);
   const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
   const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const planned = Object.values(state.days).some(d => d.date.startsWith(month) && d.segments.length);
   let cells = ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(d => `<span>${d}</span>`).join('') + '<span></span>'.repeat(first);
   for (let i = 1; i <= count; i++) {
     const date = `${month}-${String(i).padStart(2, '0')}`;
@@ -147,12 +152,13 @@ function renderCal() {
     const band = start => start < '09:00' ? 'manana' : start < '13:00' ? 'dia' : 'tarde-turno';
     const hour = t => t.replace(/^0/, '');
     const content = day?.type ? pill(day.type, OFF[day.type], day.vacMin ? `${num(day.vacMin / 60)} h` : '', state.profile.colors?.[day.type])
+      : !day && planned ? pill('libre', OFF.libre, '', state.profile.colors?.libre)
       : (day?.segments ?? []).map(s => pill(day.tag ?? band(s.start), hour(s.start), hour(s.end), day.tag ? undefined : state.profile.colors?.[`${s.start}-${s.end}`])).join('');
     cells += `<button data-date="${date}" class="${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${content}</button>`;
   }
   const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${opened.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
   $('#tab-cal').innerHTML = monthBar() + backupCard() + (notice ? `<div class="warn">${esc(notice)}</div>` : '') + `<div class="card grid">${cells}</div>` +
-    fold('mes', `Resumen del mes <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${countOff('libre')}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`) +
+    fold('mes', `Resumen del mes <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${freeDays()}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`) +
     fold('anio', `Horas de ${month.slice(0, 4)}`, yearCard()) +
     fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button>') +
     fold('colores', 'Colores de los turnos', colourPicker()) +
@@ -648,7 +654,6 @@ $('#tab-cal').addEventListener('change', e => {
     const own = (state.profile.cycle ??= {})[month.slice(0, 4)] ??= {};
     if (cycle === 'rot') { own.rot = e.target.value; delete own.pos; delete own.vac; }
     else if (e.target.value === '') delete own[cycle];
-    else if (cycle === 'hours') own.hours = Math.min(12, Math.max(1, +e.target.value));
     else own[cycle] = Math.min(40, Math.max(0, Math.round(+e.target.value)));
     persist(); renderCal();
     return;

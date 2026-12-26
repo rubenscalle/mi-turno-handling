@@ -275,30 +275,24 @@ export function comparePayslip(s, real = {}) {
   };
 }
 
-// Rotaciones: días de trabajo, días libres y turnos de vacaciones (art. 38).
+// Rotaciones con turnos de 8 h: días de trabajo, días libres y turnos de vacaciones (art. 38).
 export const CYCLES = { '6x3': [6, 3, 21], '4x2': [4, 2, 21], '5x2': [5, 2, 22] };
 
 // Exceso de jornada de un año siguiendo la rotación. pos: qué día del ciclo cae el 1 de enero (1 = primer turno).
-export function rotationYear(year, cycle, pos, vacationShifts, hours = 8) {
+export function rotationYear(year, cycle, pos, vacationShifts) {
   const [work, off] = CYCLES[cycle];
   const days = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 864e5;
   let shifts = 0;
   for (let i = 0; i < days; i++) if ((pos - 1 + i) % (work + off) < work) shifts++;
-  const total = shifts * hours, vacation = vacationShifts * hours;
+  const total = shifts * 8, vacation = vacationShifts * 8;
   return { shifts, total, vacation, net: total - vacation, excess: total - vacation - 1712 };
 }
 
-// Lee del calendario en qué punto del ciclo empieza el año (con enero) y cuánto dura el turno más habitual.
+// Lee de enero en qué punto del ciclo empieza el año; sin turnos suficientes o con dudas, no lo adivina.
 export function detectRotation(days, year, cycle) {
   const [work, off] = CYCLES[cycle];
-  const count = new Map();
-  for (const d of days.filter(d => d.date.startsWith(`${year}-`) && d.segments?.length)) {
-    const min = shiftMinutes(d);
-    count.set(min, (count.get(min) ?? 0) + 1);
-  }
-  const hours = count.size ? [...count].sort((a, b) => b[1] - a[1])[0][0] / 60 : null;
   const january = new Map(days.filter(d => d.date.startsWith(`${year}-01-`)).map(d => [+d.date.slice(8), d]));
-  if ([...january.values()].filter(d => d.segments?.length).length < 10) return { pos: null, hours };
+  if ([...january.values()].filter(d => d.segments?.length).length < 10) return null;
   const misses = [...Array(work + off)].map((_, p) => {
     let n = 0;
     for (let i = 0; i < 31; i++) {
@@ -308,5 +302,5 @@ export function detectRotation(days, year, cycle) {
     return n;
   });
   const best = Math.min(...misses);
-  return { pos: best <= 3 && misses.filter(n => n === best).length === 1 ? misses.indexOf(best) + 1 : null, hours };
+  return best <= 3 && misses.filter(n => n === best).length === 1 ? misses.indexOf(best) + 1 : null;
 }
