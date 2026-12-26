@@ -42,6 +42,7 @@ function check(s) {
     optional(profile.itBase, o => isObj(o) && Object.values(o).every(amount)) &&
     optional(profile.irpfMonth, o => isObj(o) && Object.values(o).every(v => amount(v) && v <= 60)) &&
     optional(profile.jornadaMonth, o => isObj(o) && Object.values(o).every(v => amount(v) && v <= 100)) &&
+    optional(profile.colors, o => isObj(o) && Object.values(o).every(v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))) &&
     isObj(profile.fixed) && Object.values(profile.fixed).every(v => typeof v === 'boolean') &&
     Object.entries(s.days).every(([k, d]) => validDay(k, d)) &&
     Object.entries(s.overrides ?? {}).every(([year, o]) => /^\d{4}$/.test(year) && isObj(o) && Object.values(o).every(amount));

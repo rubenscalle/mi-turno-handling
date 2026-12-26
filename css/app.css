@@ -21,12 +21,13 @@ input[type=search]{width:100%}
 .grid button.today{background:var(--fg);border-radius:10px}.grid button.today>b{color:var(--card)}
 .pill{--c:#64748b;display:block;border-radius:6px;overflow:hidden;font-size:11.5px;line-height:1.35;font-weight:700;text-align:center}
 .pill i{display:block;font-style:normal;white-space:nowrap;overflow:hidden}
-.pill i:first-child{background:var(--c);color:#fff}
+.pill i:first-child{background:var(--c);color:var(--t,#fff)}
 .pill i:last-child{background:color-mix(in srgb,var(--c) 20%,var(--card));color:color-mix(in srgb,var(--c) 45%,var(--fg))}
 .pill i:empty:last-child{min-height:1.35em}
 .manana{--c:#c9474a}.dia{--c:#c96f12}.tarde-turno{--c:#2f87a3}.libre{--c:#3f9457}.vacaciones{--c:#8a7400}.sindical{--c:#c45f00}.formacion{--c:#c0157c}.cambio{--c:#6f7378}
 .falta{--c:#b91c1c}.baja{--c:#7c3aad}.accidente{--c:#15803d}.permiso{--c:#2563c9}.suspension{--c:#111}.tarde{--c:#6b2a1f}.arco{--c:#b85c84}
 .legend{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}.legend span{padding:2px 8px;border-radius:6px;background:var(--c);color:#fff}
+label.colour{align-items:center}label.colour input[type=color]{display:block;width:56px;height:40px;padding:3px;margin:0}
 summary span{float:right;color:var(--mut);font-weight:400}
 .wide{width:100%;margin:12px 0 8px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.chips button{font-size:14px;background:var(--hi)}

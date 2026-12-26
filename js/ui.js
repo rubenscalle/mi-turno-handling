@@ -80,6 +80,19 @@ let notice = '';
 // los desplegables que se han abierto siguen así al cambiar de mes
 const opened = new Set();
 
+// colores propios por horario; las marcas (baja, falta...) conservan el suyo porque significan algo
+const DEFAULTS = { manana: '#c9474a', dia: '#c96f12', tarde: '#2f87a3', libre: '#3f9457', vacaciones: '#8a7400' };
+const textOn = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return r * 299 + g * 587 + b * 114 > 150000 ? '#000' : '#fff'; };
+function colourPicker() {
+  const colours = state.profile.colors ?? {};
+  const shifts = new Set(Object.values(state.days).filter(d => d.date.startsWith(month)).flatMap(d => d.segments.map(s => `${s.start}-${s.end}`)));
+  for (const k of Object.keys(colours)) if (k.includes(':')) shifts.add(k);
+  const initial = k => k === 'libre' || k === 'vacaciones' ? DEFAULTS[k] : DEFAULTS[k < '09:00' ? 'manana' : k < '13:00' ? 'dia' : 'tarde'];
+  return [...[...shifts].sort().map(k => [k, k.replace('-', ' a ')]), ['libre', 'Libre'], ['vacaciones', 'Vacaciones']]
+    .map(([k, l]) => `<label class="row colour"><span>${l}</span><input type="color" data-colour="${k}" value="${colours[k] ?? initial(k)}"></label>`).join('') +
+    '<button type="button" class="wide" data-uncolour>Volver a los colores de la app</button>';
+}
+
 function renderCal() {
   const [y, m] = month.split('-').map(Number);
   const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
@@ -90,11 +103,11 @@ function renderCal() {
     const day = state.days[date];
     const { holiday } = withHolidays(day ?? { date }, state.profile);
     // una etiqueta por tramo: entrada arriba y salida abajo, con color según la franja; la marca manda sobre la franja
-    const pill = (kind, top, bottom = '') => `<span class="pill ${kind}"><i>${top}</i><i>${bottom}</i></span>`;
+    const pill = (kind, top, bottom = '', colour) => `<span class="pill ${kind}"${colour ? ` style="--c:${colour};--t:${textOn(colour)}"` : ''}><i>${top}</i><i>${bottom}</i></span>`;
     const band = start => start < '09:00' ? 'manana' : start < '13:00' ? 'dia' : 'tarde-turno';
     const hour = t => t.replace(/^0/, '');
-    const content = day?.type ? pill(day.type, OFF[day.type], day.vacMin ? `${num(day.vacMin / 60)} h` : '')
-      : (day?.segments ?? []).map(s => pill(day.tag ?? band(s.start), hour(s.start), hour(s.end))).join('');
+    const content = day?.type ? pill(day.type, OFF[day.type], day.vacMin ? `${num(day.vacMin / 60)} h` : '', state.profile.colors?.[day.type])
+      : (day?.segments ?? []).map(s => pill(day.tag ?? band(s.start), hour(s.start), hour(s.end), day.tag ? undefined : state.profile.colors?.[`${s.start}-${s.end}`])).join('');
     cells += `<button data-date="${date}" class="${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${content}</button>`;
   }
   const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${opened.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
@@ -102,6 +115,7 @@ function renderCal() {
     fold('mes', `Resumen del mes <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${countOff('libre')}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`) +
     fold('anio', 'Horas del año', yearCard()) +
     fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button>') +
+    fold('colores', 'Colores de los turnos', colourPicker()) +
     fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
   for (const d of document.querySelectorAll('#tab-cal details[data-fold]')) d.ontoggle = () => d.open ? opened.add(d.dataset.fold) : opened.delete(d.dataset.fold);
   notice = '';
@@ -586,6 +600,17 @@ $('#start').addEventListener('cancel', e => e.preventDefault());
 $('#refresh').addEventListener('click', async () => {
   try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* sin conexión se recarga con lo guardado */ }
   location.reload();
+});
+
+$('#tab-cal').addEventListener('change', e => {
+  const key = e.target.dataset.colour;
+  if (!key) return;
+  (state.profile.colors ??= {})[key] = e.target.value;
+  persist(); renderCal();
+});
+$('#tab-cal').addEventListener('click', e => {
+  if (!('uncolour' in e.target.dataset)) return;
+  delete state.profile.colors; persist(); renderCal();
 });
 
 renderCal();
