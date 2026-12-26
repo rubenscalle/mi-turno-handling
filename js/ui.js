@@ -70,19 +70,18 @@ function cycleCard(year) {
   const saved = state.profile.cycle?.[year] ?? {};
   const rot = saved.rot ?? '6x3';
   const [work, off, vacDefault] = CYCLES[rot];
-  const vac = saved.vac ?? vacDefault;
+  const vac = state.profile.vacationShifts ?? vacDefault;
   const opt = (v, l, current) => `<option value="${v}" ${String(v) === String(current) ? 'selected' : ''}>${l}</option>`;
   const positions = [...Array(work + off)].map((_, i) => [i + 1, i < work ? `${i + 1}º día de trabajo` : `${i - work + 1}º día libre`]);
   const found = detectRotation(Object.values(state.days), year, rot);
   const pos = saved.pos ?? found;
   const r = pos ? rotationYear(+year, rot, pos, vac) : null;
   const row = (label, value) => `<div class="row"><span>${label}</span><b>${value}</b></div>`;
-  return `<hr><b>Exceso de jornada ${year}</b>
+  return `<b>Estimación de todo ${year}</b>
     <label>Rotación<select data-cycle="rot">${Object.keys(CYCLES).map(k => opt(k, k, rot)).join('')}</select></label>
     <label>El 1 de enero es mi…<select data-cycle="pos"><option value="">Elige…</option>${positions.map(([v, l]) => opt(v, l, pos)).join('')}</select></label>
     ${!saved.pos && found ? '<small>Leído de tu enero. Cámbialo si no es así.</small>' : ''}
-    <label>Turnos de vacaciones al año<input type="number" inputmode="numeric" min="0" max="40" data-cycle="vac" value="${vac}"></label>
-    ${r ? row(`${r.shifts} turnos × 8 h`, `${num(r.total)} h`) + row(`Vacaciones (${vac} × 8 h)`, `− ${num(r.vacation)} h`) + row('Te quedan', `${num(r.net)} h`) + row('Jornada del convenio', '− 1712 h') +
+    ${r ? row(`${r.shifts} turnos × 8 h`, `${num(r.total)} h`) + row(`Vacaciones (${vac} turnos × 8 h, se cambian en Perfil)`, `− ${num(r.vacation)} h`) + row('Te quedan', `${num(r.net)} h`) + row('Jornada del convenio', '− 1712 h') +
       `<div class="row sum"><b>${r.excess >= 0 ? 'Exceso de jornada' : 'Te faltan'}</b><span class="total">${num(Math.abs(r.excess))} h</span></div>${r.excess > 0 ? row('Equivale en turnos de 8 h', num(r.excess / 8)) : ''}` : '<p class="mut">Elige en qué día de tu rotación cae el 1 de enero.</p>'}
     <small>Cuenta la rotación completa de enero a diciembre. No tiene en cuenta festivos, cambios de turno, bajas ni permisos.</small>`;
 }
@@ -95,7 +94,8 @@ function yearCard() {
   const left = target === null ? null : Math.round((target - done) * 100) / 100;
   const rest = left === null ? 'Pon tu porcentaje de jornada en Perfil para saber cuántas faltan.'
     : left > 0 ? `Te faltan <b>${num(left)} h</b> de ${num(target)} h.` : `Has cumplido las ${num(target)} h${left < 0 ? ` y llevas ${num(-left)} h de más` : ''}.`;
-  return `<div><div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small>${state.profile.contract === 'completo' && !state.profile.temporal ? cycleCard(year) : yearForecast(year, previous, target)}</div>`;
+  const eligible = state.profile.contract === 'completo' && !state.profile.temporal;
+  return `<div>${eligible ? `${cycleCard(year)}<hr>` : ''}<div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small>${eligible ? '' : `${yearForecast(year, previous, target)}<div class="warn">Para estimar el año entero y el exceso de jornada, pon en Perfil contrato a tiempo completo e indefinido. Ahora tienes ${state.profile.contract === 'parcial' ? 'tiempo parcial' : 'tiempo completo'}, ${state.profile.temporal ? 'temporal' : 'indefinido'}.</div>`}</div>`;
 }
 
 // la fecha de la última copia va en su propia clave: no forma parte de los datos
@@ -470,6 +470,7 @@ function renderPer(message = '') {
     ${p.contract === 'parcial' ? `<label>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>` : ''}
     <div class="row"><span>Horas al año<br><small>art. 31</small></span><b>${annualHours(p) === null ? 'Pon tu porcentaje' : `${num(annualHours(p))} h`}</b></div>
     <label>Horas de ${month.slice(0, 4)} que no están en el calendario (anteriores, bajas, permisos)<input name="previous" type="number" inputmode="decimal" min="0" max="2000" step="0.01" value="${p.previousHours?.[month.slice(0, 4)] ?? ''}"></label>
+    <label>Turnos de vacaciones al año (para el exceso de jornada)<input name="vacationShifts" type="number" inputmode="numeric" min="0" max="40" value="${p.vacationShifts ?? 21}"></label>
     <label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <label>Turnos distintos al mes (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>
     <label>Pagas<select name="pagas">${opt(12, '12 (extras prorrateadas)', p.pagas ?? 12)}${opt(14, '14 (extras en julio y diciembre)', p.pagas ?? 12)}</select></label>
@@ -518,6 +519,7 @@ $('#tab-per').addEventListener('change', async e => {
   else if (group === 'level') state.profile.level = +el.value;
   else if (group === 'shiftCount') state.profile.shiftCount = el.value === '' ? null : +el.value;
   else if (group === 'jornada') state.profile.jornada = el.value === '' ? null : Math.min(100, Math.max(0, +el.value));
+  else if (group === 'vacationShifts') { if (el.value === '') delete state.profile.vacationShifts; else state.profile.vacationShifts = Math.min(40, Math.max(0, Math.round(+el.value))); }
   else if (group === 'vacationDays') state.profile.vacationDays = el.value === '' ? null : Math.min(60, Math.max(0, +el.value));
   else if (group === 'previous') (state.profile.previousHours ??= {})[month.slice(0, 4)] = Math.max(0, +el.value);
   else state.profile[group] = el.value;
@@ -656,9 +658,9 @@ $('#tab-cal').addEventListener('change', e => {
   const { cycle, colour: key } = e.target.dataset;
   if (cycle) {
     const own = (state.profile.cycle ??= {})[month.slice(0, 4)] ??= {};
-    if (cycle === 'rot') { own.rot = e.target.value; delete own.pos; delete own.vac; }
-    else if (e.target.value === '') delete own[cycle];
-    else own[cycle] = Math.min(40, Math.max(0, Math.round(+e.target.value)));
+    if (cycle === 'rot') { own.rot = e.target.value; delete own.pos; }
+    else if (e.target.value === '') delete own.pos;
+    else own.pos = +e.target.value;
     persist(); renderCal();
     return;
   }
