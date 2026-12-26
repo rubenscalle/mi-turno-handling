@@ -28,6 +28,7 @@ input[type=search]{width:100%}
 .falta{--c:#b91c1c}.baja{--c:#7c3aad}.accidente{--c:#15803d}.permiso{--c:#2563c9}.suspension{--c:#111}.tarde{--c:#6b2a1f}.arco{--c:#b85c84}
 .legend{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}.legend span{padding:2px 8px;border-radius:6px;background:var(--c);color:#fff}
 label.colour{align-items:center}label.colour input[type=color]{display:block;width:56px;height:40px;padding:3px;margin:0}
+hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 summary span{float:right;color:var(--mut);font-weight:400}
 .wide{width:100%;margin:12px 0 8px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.chips button{font-size:14px;background:var(--hi)}

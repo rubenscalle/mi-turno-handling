@@ -39,6 +39,22 @@ const persist = () => store.save(state);
 
 const monthBar = () => `<div class="bar"><button data-m="-1" aria-label="Mes anterior">‹</button><h2>${monthName(month)}</h2><button data-m="1" aria-label="Mes siguiente">›</button></div>`;
 
+// todo lo que hay en el calendario de enero a diciembre, incluidos los turnos que aún no han llegado
+function yearForecast(year, previous, target) {
+  const mine = Object.values(state.days).filter(d => d.date.startsWith(year));
+  const total = Math.round((yearMinutes(mine, year, `${year}-12-31`) / 60 + previous) * 100) / 100;
+  const vacations = mine.filter(d => d.type === 'vacaciones').length;
+  const empty = 12 - new Set(mine.map(d => d.date.slice(5, 7))).size;
+  const extra = target === null ? null : Math.round((total - target) * 100) / 100;
+  const shifts = mine.filter(d => d.segments.length);
+  const length = shifts.length ? yearMinutes(shifts, year, `${year}-12-31`) / 60 / shifts.length : 8;
+  return `<hr><div class="row"><span>Programadas en todo ${year}</span><b>${num(total)} h</b></div>
+    <div class="row"><span>Días de vacaciones puestos</span><b>${vacations}</b></div>
+    ${extra === null ? '' : extra > 0 ? `<p>Sobran <b>${num(extra)} h</b> sobre ${num(target)} h: unos <b>${num(Math.round(extra / length * 10) / 10)} días</b> de ${num(Math.round(length * 100) / 100)} h.</p>` : `<p>Faltan <b>${num(-extra)} h</b> para las ${num(target)} h.</p>`}
+    ${empty ? `<div class="warn">Hay ${empty} ${empty === 1 ? 'mes' : 'meses'} sin nada apuntado: la previsión está incompleta.</div>` : ''}
+    <small>Al marcar vacaciones sobre un turno, sus horas dejan de contar. Pon las vacaciones antes de fiarte del resultado.</small>`;
+}
+
 function yearCard() {
   const year = month.slice(0, 4);
   const previous = state.profile.previousHours?.[year] ?? 0;
@@ -47,7 +63,7 @@ function yearCard() {
   const left = target === null ? null : Math.round((target - done) * 100) / 100;
   const rest = left === null ? 'Pon tu porcentaje de jornada en Perfil para saber cuántas faltan.'
     : left > 0 ? `Te faltan <b>${num(left)} h</b> de ${num(target)} h.` : `Has cumplido las ${num(target)} h${left < 0 ? ` y llevas ${num(-left)} h de más` : ''}.`;
-  return `<div><div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small></div>`;
+  return `<div><div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small>${yearForecast(year, previous, target)}</div>`;
 }
 
 // la fecha de la última copia va en su propia clave: no forma parte de los datos
@@ -113,7 +129,7 @@ function renderCal() {
   const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${opened.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
   $('#tab-cal').innerHTML = monthBar() + backupCard() + (notice ? `<div class="warn">${esc(notice)}</div>` : '') + `<div class="card grid">${cells}</div>` +
     fold('mes', `Resumen del mes <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${countOff('libre')}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`) +
-    fold('anio', 'Horas del año', yearCard()) +
+    fold('anio', `Horas de ${month.slice(0, 4)}`, yearCard()) +
     fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button>') +
     fold('colores', 'Colores de los turnos', colourPicker()) +
     fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
@@ -337,7 +353,7 @@ function openDay(date) {
     ${recent.length ? `<div class="chips">${recent.map(([label], i) => `<button type="button" data-shift="${i}">${label}</button>`).join('')}</div>` : ''}
     <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button></div>
     ${state.profile.contract === 'parcial' ? `<label>Si es vacaciones: horas de ese día (pon esto antes de pulsar «Vacaciones»)<input type="number" name="vac" inputmode="decimal" min="0" max="12" step="0.01" value="${day?.vacMin ? +(day.vacMin / 60).toFixed(2) : ''}"></label>` : ''}
-    <label>Hasta el día (opcional): para libre, vacaciones o la marca<input type="date" name="until" min="${date}"></label>
+    <label>Hasta el día (opcional): para libre, vacaciones (quitan los turnos) o la marca<input type="date" name="until" min="${date}"></label>
     ${pair(0, 'Turno')}<details ${day?.segments[1] ? 'open' : ''}><summary>Jornada fraccionada (2º tramo)</summary>${pair(1, '2º tramo')}</details>
     <label>Marca del turno<select name="tag"><option value="">Ninguna</option>${Object.entries(TAGS).map(([k, l]) => `<option value="${k}" ${day?.tag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <button type="button" class="wide" data-a="mark">Poner la marca a los turnos hasta ese día</button>
@@ -386,8 +402,8 @@ function openDay(date) {
       const until = form.elements.until.value;
       const vacMin = off === 'vacaciones' ? Math.round((+form.elements.vac?.value || 0) * 60) : 0;
       for (let d = date; d === date || d <= until; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) {
-        // en un rango no se pisan los turnos ya apuntados
-        if (d === date || !state.days[d]?.segments.length) state.days[d] = { date: d, type: off, segments: [], ...(vacMin > 0 && { vacMin }) };
+        // unas vacaciones sustituyen a los turnos del rango; un rango de libres no los pisa
+        if (off === 'vacaciones' || d === date || !state.days[d]?.segments.length) state.days[d] = { date: d, type: off, segments: [], ...(vacMin > 0 && { vacMin }) };
       }
       persist(); dlg.close(); renderCal();
     }
