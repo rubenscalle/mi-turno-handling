@@ -20,7 +20,7 @@ export function toWords(items, pageHeight) {
 }
 
 // Solo colores comprobados en cuadrantes reales; cualquier otro se avisa para marcarlo a mano.
-const COLOURS = [['vacaciones', 255, 255, 0], ['sindical', 255, 192, 0], ['cambio', 166, 166, 166], ['formacion', 240, 0, 147], ['baja', 112, 48, 160], ['tarde', 99, 37, 35], ['', 255, 255, 255]];
+const COLOURS = [['vacaciones', 255, 255, 0], ['sindical', 255, 192, 0], ['cambio', 166, 166, 166], ['formacion', 240, 0, 147], ['permiso', 0, 176, 240], ['baja', 112, 48, 160], ['tarde', 99, 37, 35], ['', 255, 255, 255]];
 export function colourMark([r, g, b]) {
   const found = COLOURS.find(([, x, y, z]) => Math.abs(r - x) + Math.abs(g - y) + Math.abs(b - z) < 24);
   return found ? found[0] : '?';

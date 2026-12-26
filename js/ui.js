@@ -24,8 +24,11 @@ const worked = s => {
   const vac = vacationMinutes(Object.values(state.days), state.profile, month).minutes / 60;
   // las de baja IT se enseñan aparte: no entran en el total del mes
   const sick = yearMinutes(Object.values(state.days).filter(d => d.tag === 'baja'), month, '9999') / 60;
-  const notes = [vac && `${vac} h de vacaciones`, sick && `aparte, ${num(sick)} h de baja IT`].filter(Boolean).join('; ');
-  return `${num(s.workedMin / 60 + vac)} h · ${s.workedDays} ${s.workedDays === 1 ? 'día' : 'días'}${notes ? ` (${notes})` : ''}`;
+  // los permisos no generan pluses, pero sus horas suman
+  const leave = leaveMinutes() / 60;
+  const notes = [leave && `${num(leave)} h de permiso`, vac && `${vac} h de vacaciones`, sick && `aparte, ${num(sick)} h de baja IT`].filter(Boolean).join('; ');
+  const count = s.workedDays + Object.values(state.days).filter(d => d.date.startsWith(month) && d.tag === 'permiso' && d.segments.length).length;
+  return `${num(s.workedMin / 60 + leave + vac)} h · ${count} ${count === 1 ? 'día' : 'días'}${notes ? ` (${notes})` : ''}`;
 };
 // marcados como libres más los huecos, si el mes ya tiene turnos
 const freeDays = () => {
@@ -33,7 +36,8 @@ const freeDays = () => {
   const [y, m] = month.split('-').map(Number);
   return countOff('libre') + (mine.some(d => d.segments.length) ? new Date(Date.UTC(y, m, 0)).getUTCDate() - mine.length : 0);
 };
-const monthTotal = () => (monthHours().workedMin + vacationMinutes(Object.values(state.days), state.profile, month).minutes) / 60;
+const leaveMinutes = () => yearMinutes(Object.values(state.days).filter(d => d.tag === 'permiso'), month, '9999');
+const monthTotal = () => (monthHours().workedMin + leaveMinutes() + vacationMinutes(Object.values(state.days), state.profile, month).minutes) / 60;
 const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixed: {} }, state.overrides);
 const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
 const TAGS = { falta: 'Falta no justificada', baja: 'Baja IT', accidente: 'Baja accidente laboral', tarde: 'Llegada tarde', permiso: 'Permiso retribuido / paternidad / maternidad',
