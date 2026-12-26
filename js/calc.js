@@ -192,17 +192,25 @@ export function irpfFor(profile, month) {
   return last ? profile.irpfMonth[last] : profile.irpf ?? null;
 }
 
+// Horas de vacaciones del mes: a tiempo completo, 8 h por día; a tiempo parcial, las que se hayan puesto en cada día.
+export function vacationMinutes(days, profile, month) {
+  const list = days.filter(d => d.date.startsWith(month) && d.type === 'vacaciones');
+  if (profile.contract !== 'parcial') return { minutes: list.length * 480, missing: 0 };
+  return { minutes: list.reduce((a, d) => a + (d.vacMin ?? 0), 0), missing: list.filter(d => !d.vacMin).length };
+}
+
 // Jornada de un mes a tiempo parcial: la escrita a mano; si no, las horas del calendario sobre
 // 155,63 (jornada completa de un mes en la nómina); sin turnos, la del contrato.
-// Las bajas y permisos cuentan (la baja se descuenta aparte, en días de salario); cada día de vacaciones, 8 h.
+// Las bajas y permisos cuentan (la baja se descuenta aparte, en días de salario); las vacaciones, con las horas apuntadas en cada día.
 export function jornadaFor(days, profile, month) {
   if (profile.contract !== 'parcial') return { value: 100, source: 'completa' };
   const own = profile.jornadaMonth?.[month];
   if (own !== undefined) return { value: own, source: 'mano' };
-  const minutes = yearMinutes(days, month, '9999');
+  const vacation = vacationMinutes(days, profile, month);
+  const minutes = yearMinutes(days, month, '9999') + vacation.minutes;
   if (minutes) {
-    const hours = minutes / 60 + 8 * days.filter(d => d.date.startsWith(month) && d.type === 'vacaciones').length;
-    return { value: Math.min(100, Math.round(hours / 155.63 * 10000) / 100), source: 'calendario', hours };
+    const hours = minutes / 60;
+    return { value: Math.min(100, Math.round(hours / 155.63 * 10000) / 100), source: 'calendario', hours, missing: vacation.missing };
   }
   return { value: profile.jornada ?? null, source: 'contrato' };
 }

@@ -1,4 +1,4 @@
-import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, NEXT_MONTH, prenomina, comparePayslip, yearSummary } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, NEXT_MONTH, prenomina, comparePayslip, yearSummary } from './calc.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
 import { rotate, markRange } from './rotation.js';
@@ -19,9 +19,9 @@ const num = n => n.toLocaleString('es-ES', { maximumFractionDigits: 2 });
 const plural = (unit, qty) => unit === 'h' || qty === 1 ? unit : unit === 'mes' ? 'meses' : unit + 's';
 const allDays = () => Object.values(state.days).map(d => withHolidays(d, state.profile));
 // solo los horarios apuntados: las horas extra y perentorias van aparte, en sus líneas
-// en el total del mes, cada día de vacaciones suma 8 h retribuidas (no en el cómputo anual, que ya las descuenta)
+// en el total del mes entran las vacaciones: 8 h por día a tiempo completo y las apuntadas a tiempo parcial (no en el cómputo anual)
 const worked = s => {
-  const vac = countOff('vacaciones') * 8;
+  const vac = vacationMinutes(Object.values(state.days), state.profile, month).minutes / 60;
   // las de baja IT se enseñan aparte: no entran en el total del mes
   const sick = yearMinutes(Object.values(state.days).filter(d => d.tag === 'baja'), month, '9999') / 60;
   const notes = [vac && `${vac} h de vacaciones`, sick && `aparte, ${num(sick)} h de baja IT`].filter(Boolean).join('; ');
@@ -200,7 +200,8 @@ function payslipCard() {
   const row = (label, amount) => `<div class="row"><span>${label}</span><b>${euro(amount)}</b></div>`;
   return `<div class="card"><h2>Prenómina de ${monthName(month)}</h2>
     ${state.profile.contract === 'parcial' ? `<label>Jornada de ${monthName(month)} (%, la de tu nómina)<input id="jornadames" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${s.jornada}"></label>
-    <small>${s.origin.source === 'calendario' ? `Calculada con ${num(s.origin.hours)} h del calendario sobre 155,63. Si tu nómina trae otra, escríbela.` : s.origin.source === 'mano' ? 'Escrita a mano. Borra la casilla para volver al cálculo automático.' : 'No hay turnos este mes: se usa la del contrato.'}</small>` : ''}
+    <small>${s.origin.source === 'calendario' ? `Calculada con ${num(s.origin.hours)} h del calendario sobre 155,63. Si tu nómina trae otra, escríbela.` : s.origin.source === 'mano' ? 'Escrita a mano. Borra la casilla para volver al cálculo automático.' : 'No hay turnos este mes: se usa la del contrato.'}</small>
+    ${s.origin.missing ? `<div class="warn">Hay ${s.origin.missing} ${s.origin.missing === 1 ? 'día' : 'días'} de vacaciones sin horas: tócalos en el calendario y ponlas.</div>` : ''}` : ''}
     <p class="mut">Las variables y la turnicidad de esta prenómina son las de <b>${monthName(shift(month, -1))}</b>. El salario y los demás fijos, de ${monthName(month)}.</p>
     <small>Devengos</small>
     ${s.devengos.map(l => row(`${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}`, l.amount)).join('')}
@@ -300,6 +301,7 @@ function openDay(date) {
   dlg.innerHTML = `<form><h2>${new Date(date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
     ${recent.length ? `<div class="chips">${recent.map(([label], i) => `<button type="button" data-shift="${i}">${label}</button>`).join('')}</div>` : ''}
     <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button></div>
+    ${state.profile.contract === 'parcial' ? `<label>Si es vacaciones: horas de ese día (pon esto antes de pulsar «Vacaciones»)<input type="number" name="vac" inputmode="decimal" min="0" max="12" step="0.01" value="${day?.vacMin ? +(day.vacMin / 60).toFixed(2) : ''}"></label>` : ''}
     <label>Hasta el día (opcional): para libre, vacaciones o la marca<input type="date" name="until" min="${date}"></label>
     ${pair(0, 'Turno')}<details ${day?.segments[1] ? 'open' : ''}><summary>Jornada fraccionada (2º tramo)</summary>${pair(1, '2º tramo')}</details>
     <label>Marca del turno<select name="tag"><option value="">Ninguna</option>${Object.entries(TAGS).map(([k, l]) => `<option value="${k}" ${day?.tag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -347,9 +349,10 @@ function openDay(date) {
     const off = e.target.dataset?.off;
     if (off) {
       const until = form.elements.until.value;
+      const vacMin = off === 'vacaciones' ? Math.round((+form.elements.vac?.value || 0) * 60) : 0;
       for (let d = date; d === date || d <= until; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) {
         // en un rango no se pisan los turnos ya apuntados
-        if (d === date || !state.days[d]?.segments.length) state.days[d] = { date: d, type: off, segments: [] };
+        if (d === date || !state.days[d]?.segments.length) state.days[d] = { date: d, type: off, segments: [], ...(vacMin > 0 && { vacMin }) };
       }
       persist(); dlg.close(); renderCal();
     }

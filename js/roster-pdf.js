@@ -35,7 +35,13 @@ export function importDays(days, month, list) {
     if (!start && mark !== 'vacaciones') continue;
     const old = days[date];
     if (old) replaced++;
-    if (mark === 'vacaciones') { set[date] = { date, type: 'vacaciones', segments: [], pdf: true }; continue; }
+    if (mark === 'vacaciones') {
+      // las horas que trae la casilla de vacaciones cuentan para la jornada del mes a tiempo parcial
+      const [a, b] = [start, end].map(t => t ? +t.slice(0, 2) * 60 + +t.slice(3) : NaN);
+      const vacMin = start && end ? (b - a + 1440) % 1440 : old?.vacMin;
+      set[date] = { date, type: 'vacaciones', segments: [], pdf: true, ...(vacMin && { vacMin }) };
+      continue;
+    }
     const segments = [{ start, end }];
     const next = { date, segments, pdf: true };
     for (const k of ['extraMin', 'perentoriaMin', 'perentoriaNocheMin', 'holiday', 'holidayNext', 'holidayManual']) if (old?.[k] !== undefined) next[k] = old[k];
