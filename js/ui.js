@@ -42,6 +42,8 @@ const monthHours = () => monthSummary(allDays(), month, { ...state.profile, fixe
 const OFF = { libre: 'Libre', vacaciones: 'Vacac.' };
 const TAGS = { falta: 'Falta no justificada', baja: 'Baja IT', accidente: 'Baja accidente laboral', tarde: 'Llegada tarde', permiso: 'Permiso retribuido / paternidad / maternidad',
   sindical: 'Crédito sindical', suspension: 'Fin de contrato / suspensión', cambio: 'Cambio de turno / libre por cómputo', arco: 'Arco ad hoc', formacion: 'Formación', curso: 'Permiso completo o parcial (con pluses)' };
+// en la casilla, la marca se lee además de verse por el color
+const SHORT = { falta: 'FAL', baja: 'IT', accidente: 'ACC', tarde: 'TAR', permiso: 'PR', sindical: 'SIN', suspension: 'SUS', cambio: 'CAM', arco: 'ARC', formacion: 'FOR', curso: 'PER' };
 const countOff = type => Object.values(state.days).filter(d => d.date.startsWith(month) && d.type === type).length;
 const monthName = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
 const shift = (m, d) => { const [y, mm] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mm - 1 + d, 1)); return t.toISOString().slice(0, 7); };
@@ -129,7 +131,7 @@ let notice = '';
 const opened = new Set();
 
 // colores propios por horario; las marcas (baja, falta...) conservan el suyo porque significan algo
-const DEFAULTS = { manana: '#c9474a', dia: '#c96f12', tarde: '#2f87a3', libre: '#3f9457', vacaciones: '#8a7400' };
+const DEFAULTS = { manana: '#c9474a', dia: '#a65a0c', tarde: '#25748d', libre: '#2f7a45', vacaciones: '#8a7400' };
 const textOn = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return r * 299 + g * 587 + b * 114 > 150000 ? '#000' : '#fff'; };
 function colourPicker() {
   const colours = state.profile.colors ?? {};
@@ -157,7 +159,7 @@ function renderCal() {
     const hour = t => t.replace(/^0/, '');
     const content = day?.type ? pill(day.type, OFF[day.type], day.vacMin ? `${num(day.vacMin / 60)} h` : '', state.profile.colors?.[day.type])
       : !day && planned ? pill('libre', OFF.libre, '', state.profile.colors?.libre)
-      : (day?.segments ?? []).map(s => pill(day.tag ?? band(s.start), hour(s.start), hour(s.end), day.tag ? undefined : state.profile.colors?.[`${s.start}-${s.end}`])).join('');
+      : (day?.segments ?? []).map(s => pill(day.tag ?? band(s.start), hour(s.start), hour(s.end), day.tag ? undefined : state.profile.colors?.[`${s.start}-${s.end}`])).join('') + (day?.tag && day.segments.length ? `<small class="mark">${SHORT[day.tag]}</small>` : '');
     cells += `<button data-date="${date}" class="${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${content}</button>`;
   }
   const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${opened.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
@@ -166,7 +168,7 @@ function renderCal() {
     fold('anio', `Horas de ${month.slice(0, 4)}`, yearCard()) +
     fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button>') +
     fold('colores', 'Colores de los turnos', colourPicker()) +
-    fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
+    fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${SHORT[k] ? `${SHORT[k]} · ` : ''}${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
   for (const d of document.querySelectorAll('#tab-cal details[data-fold]')) d.ontoggle = () => d.open ? opened.add(d.dataset.fold) : opened.delete(d.dataset.fold);
   notice = '';
 }
