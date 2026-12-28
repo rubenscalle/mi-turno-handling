@@ -385,7 +385,6 @@ function renderRes() {
 
 function openDay(date) {
   const day = state.days[date];
-  const { holiday, holidayNext } = withHolidays(day ?? { date }, state.profile);
   // los turnos más recientes, sin repetir: un toque los rellena y guarda
   const recent = [...new Map(Object.values(state.days).filter(d => d.segments.length).sort((a, b) => b.date.localeCompare(a.date))
     .map(d => [d.segments.map(s => `${s.start}–${s.end}`).join(' + '), d.segments])).entries()].slice(0, 4);
@@ -406,9 +405,7 @@ function openDay(date) {
     <button type="button" class="wide" data-a="uncolour">Quitar mi color</button>
     <label>Marca del turno<select name="tag"><option value="">Ninguna</option>${Object.entries(TAGS).map(([k, l]) => `<option value="${k}" ${day?.tag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <button type="button" class="wide" data-a="mark">Poner la marca a los turnos hasta ese día</button>
-    <label><input type="checkbox" name="holiday" ${holiday ? 'checked' : ''}> Es festivo</label>
-    <label><input type="checkbox" name="holidayNext" ${holidayNext ? 'checked' : ''}> El día siguiente es festivo (si sales después de medianoche)</label>
-    <div class="pair"><label>Horas extra<input type="number" name="extra" min="0" max="12" step="0.01" value="${+((day?.extraMin ?? 0) / 60).toFixed(2)}"></label>
+    <div class="pair">${day?.extraMin ? `<label>Horas extra<input type="number" name="extra" min="0" max="12" step="0.01" value="${+(day.extraMin / 60).toFixed(2)}"></label>` : ''}
     ${state.profile.contract === 'parcial' || day?.complementariaMin ? `<label>Complementarias especiales<input type="number" name="compl" min="0" max="12" step="0.01" value="${+((day?.complementariaMin ?? 0) / 60).toFixed(2)}"></label>` : ''}
     <label>Horas perentorias<input type="number" name="per" min="0" max="12" step="0.01" value="${+((day?.perentoriaMin ?? 0) / 60).toFixed(2)}"></label>
     <label>Perentorias nocturnas<input type="number" name="pern" min="0" max="12" step="0.01" value="${+((day?.perentoriaNocheMin ?? 0) / 60).toFixed(2)}"></label></div>
@@ -428,16 +425,16 @@ function openDay(date) {
   form.onsubmit = e => {
     e.preventDefault();
     const v = n => form.elements[n].value;
+    // los festivos salen solos del calendario; lo que ya se cambió a mano se conserva
+    const { holiday, holidayNext } = withHolidays(day?.holidayManual ? day : { date }, state.profile);
     const next = {
-      date, holiday: form.elements.holiday.checked, holidayNext: form.elements.holidayNext.checked,
-      extraMin: +v('extra') * 60, complementariaMin: +(form.elements.compl?.value ?? 0) * 60, perentoriaMin: +v('per') * 60, perentoriaNocheMin: +v('pern') * 60,
+      date, holiday, holidayNext, ...(day?.holidayManual && { holidayManual: true }),
+      extraMin: +(form.elements.extra?.value ?? 0) * 60, complementariaMin: +(form.elements.compl?.value ?? 0) * 60, perentoriaMin: +v('per') * 60, perentoriaNocheMin: +v('pern') * 60,
       segments: [0, 1].map(i => ({ start: v('s' + i), end: v('e' + i) })).filter(s => s.start || s.end),
     };
     if (v('tag')) next.tag = v('tag');
     // en un día libre o de vacaciones se puede cambiar solo el color
     if (day?.type && !next.segments.length) { setColour([day.type], colour); persist(); dlg.close(); renderCal(); return; }
-    const auto = withHolidays({ date }, state.profile);
-    if (next.holiday !== auto.holiday || next.holidayNext !== auto.holidayNext) next.holidayManual = true;
     const error = validateDay(next);
     if (error) { const w = dlg.querySelector('.warn'); w.textContent = error; w.hidden = false; return; }
     setColour(next.segments.map(x => colourKey(x.start, x.end)), colour);
