@@ -147,7 +147,7 @@ const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${ope
 const keepOpen = () => { for (const d of document.querySelectorAll('details[data-fold]')) d.ontoggle = () => d.open ? opened.add(d.dataset.fold) : opened.delete(d.dataset.fold); };
 // debajo del calendario quedan el total del mes, la carga de turnos y la leyenda; las horas del año van en Resumen y el color se elige al tocar un día
 const monthFold = () => fold('mes', `Total de horas <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${freeDays()}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`);
-const loadFold = () => fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button>');
+const loadFold = () => fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button>');
 const legendFold = () => fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${SHORT[k] ? `${SHORT[k]} · ` : ''}${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
 // una línea con el próximo turno y las horas del mes
 function glance() {
@@ -252,13 +252,13 @@ function openImport() {
   dlg.showModal();
 }
 
-function openRotation() {
+function openRotation(from) {
   const dlg = $('#editor');
   const block = (i, title, from, to) => `<div class="pair"><label>${title}: días<input type="number" name="n${i}" min="0" max="30" value="3"></label>${from ? `<label>entrada<input type="time" name="s${i}" value="${from}"></label><label>salida<input type="time" name="e${i}" value="${to}"></label>` : ''}</div>`;
   dlg.innerHTML = `<form><h2>Rotación</h2>
     <p class="mut">Se repite en este orden: mañanas, tardes y libres. No cambia los días que hayas apuntado tú.</p>
-    <label>Primer día de mañana<input type="date" name="start" required value="${month}-01"></label>
-    <label>Rellenar hasta<input type="date" name="until" required value="${month.slice(0, 4)}-12-31"></label>
+    <label>Primer día de mañana<input type="date" name="start" required value="${from}"></label>
+    <label>Rellenar hasta<input type="date" name="until" required value="${from.slice(0, 4)}-12-31"></label>
     ${block(0, 'Mañanas', '05:00', '13:00')}${block(1, 'Tardes', '15:00', '23:00')}${block(2, 'Libres')}
     <div class="warn" hidden></div>
     <button class="main wide">Rellenar</button>
@@ -284,6 +284,7 @@ function openRotation() {
     }
   };
   dlg.showModal();
+  dlg.scrollTop = 0;
 }
 
 const row = (label, value) => `<div class="row"><span>${label}</span><b>${value}</b></div>`;
@@ -421,6 +422,7 @@ function openDay(date) {
     <label>Perentorias nocturnas<input type="number" name="pern" min="0" max="12" step="0.01" value="${+((day?.perentoriaNocheMin ?? 0) / 60).toFixed(2)}"></label></div>
     <div class="warn" hidden></div>
     <button class="main wide">Guardar</button>
+    <button type="button" class="wide" data-a="rotate">Rellenar una rotación desde este día</button>
     <div class="bar"><button type="button" data-a="del">Borrar día</button><button type="button" data-a="close">Cerrar</button></div></form>`;
   const form = dlg.querySelector('form');
   const swatch = form.querySelector('#colour');
@@ -453,6 +455,7 @@ function openDay(date) {
   dlg.onclick = e => {
     const a = e.target.dataset?.a;
     if (a === 'close') dlg.close();
+    if (a === 'rotate') return openRotation(date);
     if (a === 'uncolour') {
       colour = '';
       const { s0, e0 } = form.elements;
@@ -629,10 +632,9 @@ $('#q').addEventListener('input', renderSearch);
 const renders = { cal: renderCal, res: renderRes, con: renderSearch, per: renderPer };
 let tab = 'cal';
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-date],[data-m],[data-rot],[data-imp],[data-backup]');
+  const t = e.target.closest('[data-tab],[data-date],[data-m],[data-imp],[data-backup]');
   if (!t) return;
   if (t.dataset.date) return openDay(t.dataset.date);
-  if ('rot' in t.dataset) return openRotation();
   if ('imp' in t.dataset) return openImport();
   if ('backup' in t.dataset) return backupNow().then(msg => { notice = msg ?? ''; renderCal(); });
   if (t.dataset.m) { month = shift(month, +t.dataset.m); return renders[tab](); }
