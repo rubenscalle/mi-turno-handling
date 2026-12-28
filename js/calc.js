@@ -64,8 +64,11 @@ const ABSENT = ['baja', 'accidente', 'permiso', ...UNPAID];
 export const yearMinutes = (days, year, upTo) =>
   days.filter(d => d.date.startsWith(year) && d.date <= upTo && d.segments?.length && !UNPAID.includes(d.tag)).reduce((a, d) => a + shiftMinutes(d), 0);
 
+export const turnicidadAllowed = p => p.contract !== 'parcial' && !p.temporal;
+
 export function monthSummary(days, month, profile, overrides = {}, rateYear = +month.slice(0, 4)) {
-  const f = profile.fixed ?? {};
+  // la turnicidad es solo del personal fijo a tiempo completo (art. 26.11), aunque quedara marcada de antes
+  const f = { ...profile.fixed, ...(!turnicidadAllowed(profile) && { turnicidad: false }) };
   if (f.turnicidad && f.irregular) throw new Error('Turnicidad y jornada irregular no se cobran a la vez (art. 26.10).');
   if (f.turnicidad && f.ftp) throw new Error('Turnicidad y plus FTP no se cobran a la vez (art. 26.11).');
   const { tarifa: t, year, fallback } = tarifaFor(rateYear, overrides);

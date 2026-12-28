@@ -1,4 +1,4 @@
-import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary, turnicidadAllowed } from './calc.js';
 import { readPayslip } from './payslip-pdf.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
@@ -524,12 +524,13 @@ function renderPer(message = '') {
     <label>Nivel<select name="level">${['Entrada', 2, 3, 4, 5, 6, 7].map((n, i) => opt(i, n, p.level)).join('')}</select></label>
     <label>Contrato<select name="contract">${opt('completo', 'Tiempo completo', p.contract)}${opt('parcial', 'Tiempo parcial', p.contract)}</select></label>
     ${p.contract === 'parcial' ? `<label>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>` : ''}
-    <div class="row"><span>Horas al año<br><small>art. 31</small></span><b>${annualHours(p) === null ? 'Pon tu porcentaje' : `${num(annualHours(p))} h`}</b></div>
+    <div class="row"><span>Horas al año<br><small>art. 31 del convenio de Azul Handling</small></span><b>${annualHours(p) === null ? 'Pon tu porcentaje' : `${num(annualHours(p))} h`}</b></div>
     <label>Pagas<select name="pagas">${opt(12, '12 (extras prorrateadas)', p.pagas ?? 12)}${opt(14, '14 (extras en julio y diciembre)', p.pagas ?? 12)}</select></label>
     <label>Duración del contrato<select name="temporal">${opt('no', 'Indefinido', p.temporal ? 'si' : 'no')}${opt('si', 'Temporal', p.temporal ? 'si' : 'no')}</select></label>
   </div>
-  ${fold('p-pluses', 'Pluses fijos', FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('') +
-    `<label>Turnos distintos al mes, para la turnicidad (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>`)}
+  ${fold('p-pluses', 'Pluses fijos', FIXED.map(([k, l]) => { const off = k === 'turnicidad' && !turnicidadAllowed(p); return `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] && !off ? 'checked' : ''} ${off ? 'disabled' : ''}> ${l}</label>`; }).join('') +
+    (turnicidadAllowed(p) ? `<label>Turnos distintos al mes, para la turnicidad (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>`
+      : '<small>La turnicidad es solo para fijos a tiempo completo (art. 26.11).</small>'))}
   ${fold('p-vac', 'Vacaciones y horas', `<label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <small>Los del convenio (30). Sirven para calcular el variable de vacaciones que te pagan.</small>
     <label>Turnos que no trabajas por vacaciones<input name="vacationShifts" type="number" inputmode="numeric" min="0" max="40" value="${p.vacationShifts ?? 21}"></label>
@@ -546,7 +547,7 @@ function renderPer(message = '') {
   <details class="card" data-fold="p-importes" ${opened.has('p-importes') ? 'open' : ''}><summary>Importes de ${year} (cambia los que no coincidan)</summary>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11).</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
   ${fold('p-tema', 'Apariencia', `<label>Modo<select name="theme">${opt('', 'Automático (como el dispositivo)', p.theme ?? '')}${opt('light', 'Claro', p.theme)}${opt('dark', 'Oscuro', p.theme)}</select></label>`)}
-  ${fold('p-copia', 'Copia de seguridad', `<p class="mut">Tus datos solo están en este móvil. Instala la app en la pantalla de inicio y guarda una copia de vez en cuando.</p>
+  ${fold('p-copia', 'Copia de seguridad', `<p class="mut">Tus turnos se guardan solos en este móvil. La copia sirve por si cambias de móvil o se borran los datos. Instala la app en la pantalla de inicio.</p>
     <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import"${native ? '' : ' accept=".json,application/json"'}></label>`)}`;
   keepOpen();
 }
@@ -586,7 +587,7 @@ $('#tab-per').addEventListener('change', async e => {
   else if (group === 'previous') (state.profile.previousHours ??= {})[month.slice(0, 4)] = Math.max(0, +el.value);
   else state.profile[group] = el.value;
   persist();
-  if (group === 'jornada' || group === 'contract') renderPer();
+  if (group === 'jornada' || group === 'contract' || group === 'temporal') renderPer();
 });
 $('#tab-per').addEventListener('click', e => {
   const gone = e.target.dataset.local;
@@ -673,6 +674,9 @@ function openStart(error = '') {
     const partial = form.elements.contract.value === 'parcial';
     form.elements.jornada.closest('label').hidden = !partial;
     form.elements.jornada.required = partial;
+    const turn = form.elements['fixed.turnicidad'];
+    turn.disabled = !turnicidadAllowed({ contract: form.elements.contract.value, temporal: form.elements.temporal.value === 'si' });
+    if (turn.disabled) turn.checked = false;
   };
   part();
   form.onchange = async e => {
