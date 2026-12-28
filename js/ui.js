@@ -549,6 +549,7 @@ function renderPer(message = '') {
     <label>Comunidad<select name="region">${REGIONS.map(([id, l]) => opt(id, l, p.region ?? 'andalucia')).join('')}</select></label>
     <ul class="fiestas">${holidaysOf(month.slice(0, 4), p).map(h => `<li><b>${new Date(h.date + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</b><span>${h.name}</span>${local().includes(h.date) ? `<button type="button" data-local="${h.date}" aria-label="Quitar ${h.name}">✕</button>` : ''}</li>`).join('')}</ul>
     <p class="mut">Los de ${month.slice(0, 4)}. Los que tienen ✕ son los locales del municipio del aeropuerto (en Canarias, también el de la isla).</p>
+    ${['BCN', 'GRO'].includes(airportOf(p)) ? '<div class="warn">Los locales de 2027 aún no están en los datos de la Generalitat. Cuando los sepas, añádelos aquí.</div>' : ''}
     <label>Añadir festivo local<input type="date" name="addLocal"></label>
     <p class="mut">Festivos de 2026 y 2027 según el BOE y los boletines de cada comunidad. Si tu aeropuerto no está, elige «Otro» y añádelos. No incluye el Valle de Arán.</p>
   </details>

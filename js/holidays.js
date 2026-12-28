@@ -3,12 +3,14 @@ import { HOLIDAYS } from './holidays-data.js';
 export const REGIONS = [['nacional', 'Solo festivos nacionales'], ['andalucia', 'Andalucía'], ['aragon', 'Aragón'], ['asturias', 'Asturias'], ['baleares', 'Illes Balears'], ['canarias', 'Canarias'], ['cantabria', 'Cantabria'], ['castillalamancha', 'Castilla-La Mancha'], ['castillayleon', 'Castilla y León'], ['cataluna', 'Cataluña'], ['valencia', 'Comunitat Valenciana'], ['extremadura', 'Extremadura'], ['galicia', 'Galicia'], ['rioja', 'La Rioja'], ['madrid', 'Comunidad de Madrid'], ['murcia', 'Región de Murcia'], ['navarra', 'Navarra'], ['paisvasco', 'País Vasco'], ['ceuta', 'Ceuta'], ['melilla', 'Melilla']];
 
 // Festivos locales (e insulares) del municipio donde está cada aeropuerto con Azul Handling. Leídos en diciembre de 2026
-// en BOJA, BOCM, DOG, BOIB, BOC y DOGV. Barcelona y Girona faltan hasta leerlos en la Generalitat.
+// en BOJA, BOCM, DOG, BOIB, BOC, DOGV y datos abiertos de la Generalitat. Los de 2027 de Barcelona y Girona aún no están publicados allí.
 export const AIRPORTS = {
   ALC: { label: 'Alicante (ALC), en Elche', region: 'valencia', local: { '2026-04-13': 'San Vicente Ferrer', '2026-12-29': 'Venida de la Virgen', '2027-04-05': 'San Vicente Ferrer', '2027-12-29': 'Venida de la Virgen' } },
   LPA: { label: 'Gran Canaria (LPA), en Ingenio', region: 'canarias', local: { '2026-02-02': 'La Candelaria', '2026-06-29': 'San Pedro', '2026-09-08': 'Virgen del Pino (isla)', '2027-02-02': 'La Candelaria', '2027-06-29': 'San Pedro', '2027-09-08': 'Virgen del Pino (isla)' } },
   IBZ: { label: 'Ibiza (IBZ), en Sant Josep', region: 'baleares', local: { '2026-04-23': 'San Jorge', '2026-08-05': 'Santa María de las Nieves', '2027-04-23': 'San Jorge', '2027-08-05': 'Santa María de las Nieves' } },
   ACE: { label: 'Lanzarote (ACE), en San Bartolomé', region: 'canarias', local: { '2026-02-17': 'Martes de Carnaval', '2026-08-24': 'San Bartolomé', '2026-09-15': 'Virgen de los Volcanes (isla)', '2027-02-09': 'Martes de Carnaval', '2027-08-24': 'San Bartolomé', '2027-09-15': 'Virgen de los Volcanes (isla)' } },
+  BCN: { label: 'Barcelona (BCN), en El Prat', region: 'cataluna', local: { '2026-05-25': 'Lunes de Pascua Granada', '2026-09-28': 'Fiesta Mayor' } },
+  GRO: { label: 'Girona (GRO), en Vilobí', region: 'cataluna', local: { '2026-07-20': 'Fiesta local', '2026-12-07': 'Fiesta local' } },
   MAD: { label: 'Madrid (MAD)', region: 'madrid', local: { '2026-05-15': 'San Isidro', '2026-11-09': 'La Almudena', '2027-05-15': 'San Isidro', '2027-11-09': 'La Almudena' } },
   AGP: { label: 'Málaga (AGP)', region: 'andalucia', local: { '2026-08-19': 'Incorporación a la Corona de Castilla', '2026-09-08': 'Virgen de la Victoria, patrona', '2027-08-19': 'Incorporación a la Corona de Castilla', '2027-09-08': 'Virgen de la Victoria, patrona' } },
   PMI: { label: 'Palma (PMI)', region: 'baleares', local: { '2026-01-20': 'San Sebastián', '2026-06-24': 'San Juan', '2027-01-20': 'San Sebastián', '2027-06-24': 'San Juan' } },
