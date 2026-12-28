@@ -690,6 +690,15 @@ $('#tab-cal').addEventListener('click', e => {
   delete state.profile.colors; persist(); renderCal();
 });
 
+// el botón de la cabecera cambia al modo contrario del que se está viendo; "Automático" se recupera en Perfil
+$('#theme').onclick = () => {
+  const dark = (state.profile.theme ?? (matchMedia(DARK).matches ? 'dark' : 'light')) === 'dark';
+  state.profile.theme = dark ? 'light' : 'dark';
+  persist();
+  applyTheme();
+  const pick = $('[name=theme]');
+  if (pick) pick.value = state.profile.theme;
+};
 applyTheme();
 renderCal();
 // Chrome deja cerrar a la segunda pulsación de «atrás»: se vuelve a abrir
