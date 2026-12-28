@@ -305,7 +305,6 @@ function settingsFields(s) {
   return `${s && state.profile.contract === 'parcial' ? `<label>Jornada de ${monthName(month)} (%, la de tu nómina)<input id="jornadames" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${s.jornada}"></label>
     <small>${s.origin.source === 'calendario' ? `Calculada con ${num(s.origin.hours)} h del calendario sobre 155,63.` : s.origin.source === 'mano' ? 'Escrita a mano. Borra la casilla para volver al cálculo.' : 'No hay turnos este mes: se usa la del contrato.'}</small>
     ${s.origin.missing ? `<div class="warn">Hay ${s.origin.missing} días de vacaciones sin horas: tócalos en el calendario y ponlas.</div>` : ''}` : ''}
-    <label>IRPF (%, opcional)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${s?.irpf ?? ''}"></label>
     ${quarter ? `<label>Productividad del ${quarter}º trimestre (art. 26.14)<select id="prod">${[[100, 'Completa (100 %)'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [0, 'No la cobro']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     <label>Días de salario base en la nómina (30 si es completo)<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label>
     <label>Base por incapacidad temporal (solo con baja)<input id="itbase" type="number" inputmode="decimal" min="0" step="0.01" value="${state.profile.itBase?.[month] ?? ''}"></label>`;
@@ -383,6 +382,8 @@ function renderRes() {
   const nextName = new Date(shift(month, 1) + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long' });
   $('#tab-res').innerHTML = monthBar() + (error ? `<div class="warn">${esc(error)}</div>` : '') +
     (pay ? `<div class="card hero"><div class="row"><span>${pay.irpf ? 'Vas a cobrar' : 'Neto sin IRPF'}<br><small>nómina de ${monthName(month)}</small></span><span class="total">${euro(pay.net)}</span></div>
+      <label>Tu IRPF (%)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" placeholder="Escríbelo para afinar el importe" value="${pay.irpf ?? ''}"></label>
+      <small>Si comparas una nómina en PDF, se ajusta solo al de ese mes.</small><br>
       ${next ? `<small>Lo que generas este mes: ${euro(next)} brutos, en ${nextName}.</small>` : ''}</div>` +
       fold('nomina', 'Nómina', payslipDetail(pay)) : '') +
     fold('pluses', 'Pluses', lines.length ? generated(lines) : '<p>No hay turnos apuntados este mes.</p>') +
