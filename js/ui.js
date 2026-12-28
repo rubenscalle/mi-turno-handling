@@ -1,5 +1,7 @@
 import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary, turnicidadAllowed } from './calc.js';
 import { readPayslip } from './payslip-pdf.js';
+import { savePayslip, removePayslip, getPayslip, listPayslips } from './payslips.js';
+import { drawPdf } from './payslip-view.js';
 import { createStore } from './store.js';
 import { search, marks } from './search.js';
 import { rotate, markRange } from './rotation.js';
@@ -331,6 +333,38 @@ function compareBody() {
     ${extra.length ? `<div class="warn">Conceptos de la nómina que la app no conoce: ${extra.map(x => `${esc(x.label)} (${euro(x.amount)})`).join(', ')}.</div>` : ''}
     <button type="button" class="wide" data-clear>Borrar la comparación</button>`;
 }
+const monthTitle = m => { const t = new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long' }); return t[0].toUpperCase() + t.slice(1); };
+async function paintPayslips() {
+  const list = await listPayslips().catch(() => null);
+  const box = $('#nominas');
+  if (!box) return;
+  if (!list) { box.innerHTML = '<div class="warn">Este navegador no deja guardar archivos (por ejemplo, en modo privado).</div>'; return; }
+  if (!list.length) { box.innerHTML = '<p class="mut">Cada nómina que subas en «Comparar con mi nómina» quedará guardada aquí.</p>'; return; }
+  const years = [...new Set(list.map(n => n.month.slice(0, 4)))];
+  box.innerHTML = years.map(y => `<h3>${y}</h3>` + list.filter(n => n.month.startsWith(y)).map(n =>
+    `<div class="nomina"><button type="button" data-slip="${esc(n.id)}">${monthTitle(n.month)}<small>${esc(n.name)}</small></button><button type="button" data-unslip="${esc(n.id)}" aria-label="Borrar la nómina de ${monthTitle(n.month)} de ${y}">✕</button></div>`).join('')).join('') +
+    '<p class="mut">Se guardan solo en este móvil y no van en la copia de seguridad. Conserva el original.</p>';
+}
+async function openPayslip(id) {
+  const n = await getPayslip(id);
+  if (!n) return;
+  const dlg = $('#viewer');
+  const url = URL.createObjectURL(n.file);
+  dlg.innerHTML = `<h2>${monthTitle(n.month)} ${n.month.slice(0, 4)}</h2><div class="pages"></div>
+    <a class="wide" href="${url}" download="${esc(n.name)}">Guardar el PDF</a><button type="button" class="main wide" data-close>Cerrar</button>`;
+  dlg.onclose = () => { URL.revokeObjectURL(url); dlg.innerHTML = ''; };
+  dlg.querySelector('[data-close]').onclick = () => dlg.close();
+  dlg.showModal();
+  const pages = dlg.querySelector('.pages');
+  try { await drawPdf(await n.file.arrayBuffer(), pages, pages.clientWidth); }
+  catch { pages.innerHTML = '<div class="warn">No se ha podido mostrar. Usa «Guardar el PDF».</div>'; }
+}
+$('#tab-res').addEventListener('click', async e => {
+  const slip = e.target.closest('[data-slip]'), gone = e.target.closest('[data-unslip]');
+  if (slip) return openPayslip(slip.dataset.slip);
+  if (gone && confirm('¿Borrar esta nómina de la app?')) { await removePayslip(gone.dataset.unslip); paintPayslips(); }
+});
+
 async function loadPayslip(file) {
   try {
     const found = await readPayslip(await file.arrayBuffer());
@@ -338,7 +372,10 @@ async function loadPayslip(file) {
     (state.profile.real ??= {})[month] = found.amounts;
     unread[month] = found.unknown;
     if (found.irpfRate !== null) (state.profile.irpfMonth ??= {})[month] = found.irpfRate;
+    // si no cabe o el navegador no deja guardar, la comparación sigue valiendo
+    const kept = await savePayslip(month, file).then(() => true, () => false);
     persist(); opened.add('comparar'); renderRes();
+    if (!kept) $('[data-fold=comparar]').insertAdjacentHTML('beforeend', '<div class="warn">Las cifras se han leído, pero el PDF no se ha podido guardar en este móvil.</div>');
   } catch (err) {
     opened.add('comparar'); renderRes();
     $('[data-fold=comparar]').insertAdjacentHTML('beforeend', `<div class="warn">${esc(err.message)}</div>`);
@@ -393,7 +430,9 @@ function renderRes() {
     fold('pluses', `Pluses de ${thisName} <span>se cobran en ${nextName}</span>`, prodField(month) + (lines.length ? generated(lines) : '<p>No hay turnos apuntados este mes.</p>')) +
     fold('ajustes', 'Ajustes del mes', settingsFields(pay)) +
     fold('comparar', 'Comparar con mi nómina', compareBody()) +
+    fold('nominas', 'Mis nóminas', '<div id="nominas"></div>') +
     fold('anio', `Año ${month.slice(0, 4)}`, yearCard() + (vacation ? `<hr>${vacation}` : '') + yearSummaryCard());
+  paintPayslips();
   keepOpen();
 }
 

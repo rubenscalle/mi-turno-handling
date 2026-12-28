@@ -75,3 +75,8 @@ mark{background:#ffe08a;color:#000;border-radius:3px}
 .trozo{font-size:13px;font-weight:400;color:var(--mut);margin:4px 0 0}
 .chips button.on{border-color:var(--fg);font-weight:600}
 .qr{display:block;margin:8px auto;border-radius:8px}
+.nomina{display:flex;gap:6px;margin-bottom:6px}
+.nomina button:first-child{flex:1;text-align:left}.nomina small{display:block;color:var(--mut);font-size:12px;overflow-wrap:anywhere}
+.nomina button:last-child{min-width:44px}
+#viewer .pages canvas{display:block;width:100%;height:auto;background:#fff;margin-bottom:8px}
+#viewer a.wide{display:block;text-align:center;padding:10px;margin-bottom:8px;color:inherit}
