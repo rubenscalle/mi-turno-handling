@@ -5,7 +5,7 @@ import { search } from './search.js';
 import { rotate, markRange } from './rotation.js';
 import { readRoster, importDays } from './roster-pdf.js';
 import { tarifaFor } from './tarifas.js';
-import { withHolidays, holidayName, holidaysOf, REGIONS, MALAGA } from './holidays.js';
+import { withHolidays, holidayName, holidaysOf, REGIONS, MALAGA, AIRPORTS, airportOf } from './holidays.js';
 
 const store = createStore(localStorage);
 let state = store.load();
@@ -502,6 +502,7 @@ const RATES = [['turnos2', 'Turnicidad 2 turnos (€/mes)'], ['turnos3', 'Turnic
 const FIXED = [['turnicidad', 'Turnicidad (trabajo a turnos)'], ['supervision', 'Supervisión'], ['jefatura', 'Agente jefe / jefatura'], ['multitask', 'Multi-tasking (rampa u operaciones, con funciones extra)'], ['ftp', 'Plus FTP'], ['irregular', 'Jornada irregular']];
 
 const local = () => state.profile.local ?? MALAGA;
+const placeOf = code => ({ region: AIRPORTS[code].region, local: Object.keys(AIRPORTS[code].local) });
 
 function renderPerOpen() { renderPer(); $('#fest').open = true; }
 
@@ -543,13 +544,13 @@ function renderPer(message = '') {
     <label>Turnos que no trabajas por vacaciones<input name="vacationShifts" type="number" inputmode="numeric" min="0" max="40" value="${p.vacationShifts ?? 21}"></label>
     <small>Con rotación 6x3 son 21: tres bloques de 6 y 3 sueltos. Sirven para calcular el exceso de jornada.</small>
     <label>Horas de ${month.slice(0, 4)} que no están en el calendario (anteriores, bajas, permisos)<input name="previous" type="number" inputmode="decimal" min="0" max="2000" step="0.01" value="${p.previousHours?.[month.slice(0, 4)] ?? ''}"></label>`)}
-  <details class="card" id="fest" data-fold="p-fest" ${opened.has('p-fest') ? 'open' : ''}><summary>Festivos (por defecto, Málaga)</summary>
+  <details class="card" id="fest" data-fold="p-fest" ${opened.has('p-fest') ? 'open' : ''}><summary>Festivos (según tu aeropuerto)</summary>
+    <label>Aeropuerto<select name="airport">${opt('', 'Otro (lo relleno a mano)', airportOf(p))}${Object.entries(AIRPORTS).map(([k, a]) => opt(k, a.label, airportOf(p))).join('')}</select></label>
     <label>Comunidad<select name="region">${REGIONS.map(([id, l]) => opt(id, l, p.region ?? 'andalucia')).join('')}</select></label>
     <ul class="fiestas">${holidaysOf(month.slice(0, 4), p).map(h => `<li><b>${new Date(h.date + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</b><span>${h.name}</span>${local().includes(h.date) ? `<button type="button" data-local="${h.date}" aria-label="Quitar ${h.name}">✕</button>` : ''}</li>`).join('')}</ul>
-    <p class="mut">Los de ${month.slice(0, 4)}. Los que tienen ✕ son los locales (dos en tu municipio).</p>
+    <p class="mut">Los de ${month.slice(0, 4)}. Los que tienen ✕ son los locales del municipio del aeropuerto (en Canarias, también el de la isla).</p>
     <label>Añadir festivo local<input type="date" name="addLocal"></label>
-    ${(p.region ?? 'andalucia') === 'andalucia' ? '<button type="button" id="malaga">Poner los de Málaga capital</button>' : ''}
-    <p class="mut">Nacionales y de comunidad de 2026 y 2027 según el BOE. No incluye los propios de cada isla ni del Valle de Arán.</p>
+    <p class="mut">Festivos de 2026 y 2027 según el BOE y los boletines de cada comunidad. Si tu aeropuerto no está, elige «Otro» y añádelos. No incluye el Valle de Arán.</p>
   </details>
   <details class="card" data-fold="p-importes" ${opened.has('p-importes') ? 'open' : ''}><summary>Importes de ${year} (cambia los que no coincidan)</summary>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11).</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
@@ -567,6 +568,9 @@ $('#tab-per').addEventListener('change', async e => {
     return;
   }
   if (!el.name) return; // los colores se tratan aparte
+  if (el.name === 'airport') {
+    if (el.value) Object.assign(state.profile, placeOf(el.value)); persist(); renderPerOpen(); return;
+  }
   if (el.name === 'region') {
     // los locales de Málaga no tienen sentido fuera de Andalucía
     if (el.value !== 'andalucia' && local().join() === MALAGA.join()) state.profile.local = [];
@@ -599,7 +603,6 @@ $('#tab-per').addEventListener('change', async e => {
 $('#tab-per').addEventListener('click', e => {
   const gone = e.target.dataset.local;
   if (gone) { state.profile.local = local().filter(d => d !== gone); persist(); renderPerOpen(); }
-  if (e.target.id === 'malaga') { state.profile.local = [...MALAGA]; persist(); renderPerOpen(); }
   if (e.target.id === 'reset') { state.overrides = {}; persist(); renderPer('Importes restaurados.'); }
   if (e.target.id === 'export') backupNow().then(msg => { if (msg) renderPer(msg); });
 });
@@ -665,6 +668,7 @@ function openStart(error = '') {
   dlg.innerHTML = `<form><h2>Antes de empezar</h2>
     <p class="mut">Salen en tu nómina; solo el IRPF es opcional. Se guardan solo en este móvil y puedes cambiarlos en Perfil.</p>
     ${error ? `<div class="warn">${esc(error)}</div>` : ''}
+    ${select('airport', 'Tu aeropuerto (para los festivos)', [...Object.entries(AIRPORTS).map(([k, a]) => [k, a.label]), ['otro', 'Otro']], used ? airportOf(p) || 'otro' : '')}
     ${select('group', 'Grupo', [['aux', 'Servicios auxiliares'], ['admin', 'Administrativos'], ['tec', 'Técnicos gestores']], used ? p.group : '')}
     ${select('level', 'Nivel', ['Entrada', 2, 3, 4, 5, 6, 7].map((n, i) => [i, n]), used ? p.level : '')}
     ${select('kind', 'Tu contrato', KINDS, used && p.temporal !== undefined ? kindOf(p) : '')}
@@ -703,6 +707,7 @@ function openStart(error = '') {
     Object.assign(state.profile, { group: v('group'), level: +v('level'), ...fromKind(v('kind')),
       pagas: +v('pagas'), irpf: v('irpf') === '' ? null : +v('irpf'), fixed, ready: true });
     if (state.profile.contract === 'parcial') state.profile.jornada = +v('jornada');
+    if (AIRPORTS[v('airport')]) Object.assign(state.profile, placeOf(v('airport')));
     persist(); dlg.close(); renders[tab]();
   };
   if (!dlg.open) dlg.showModal();
