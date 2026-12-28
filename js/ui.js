@@ -460,11 +460,25 @@ const local = () => state.profile.local ?? MALAGA;
 
 function renderPerOpen() { renderPer(); $('#fest').open = true; }
 
+// claro, oscuro o como el móvil: se fuerzan las reglas oscuras de la hoja de estilos
+const DARK = '(prefers-color-scheme: dark)';
+const darkRules = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => r.media?.mediaText.includes('prefers-color-scheme'));
+function applyTheme() {
+  const { theme } = state.profile;
+  for (const r of darkRules) r.media.mediaText = theme === 'dark' ? 'all' : theme === 'light' ? 'not all' : DARK;
+  // para que los desplegables y campos nativos sigan el mismo modo
+  document.documentElement.style.colorScheme = theme ?? 'light dark';
+}
+
 function renderPer(message = '') {
+  applyTheme();
   const p = state.profile;
   const { tarifa, year } = tarifaFor(+month.slice(0, 4), state.overrides);
   const opt = (value, label, current) => `<option value="${value}" ${String(current) === String(value) ? 'selected' : ''}>${label}</option>`;
   $('#tab-per').innerHTML = `${message ? `<div class="warn">${esc(message)}</div>` : ''}
+  <div class="card"><h2>Apariencia</h2>
+    <label>Modo<select name="theme">${opt('', 'Automático (como el dispositivo)', p.theme ?? '')}${opt('light', 'Claro', p.theme)}${opt('dark', 'Oscuro', p.theme)}</select></label>
+  </div>
   <div class="card"><h2>Tu puesto</h2>
     <label>Grupo<select name="group">${opt('aux', 'Servicios auxiliares', p.group)}${opt('admin', 'Administrativos', p.group)}${opt('tec', 'Técnicos gestores', p.group)}</select></label>
     <label>Nivel<select name="level">${['Entrada', 2, 3, 4, 5, 6, 7].map((n, i) => opt(i, n, p.level)).join('')}</select></label>
@@ -517,6 +531,7 @@ $('#tab-per').addEventListener('change', async e => {
     if (el.value !== '' && +el.value >= 0) own[key] = +el.value; else delete own[key];
   }
   else if (group === 'pagas') state.profile.pagas = +el.value;
+  else if (group === 'theme') { if (el.value) state.profile.theme = el.value; else delete state.profile.theme; applyTheme(); }
   else if (group === 'temporal') state.profile.temporal = el.value === 'si';
   else if (group === 'level') state.profile.level = +el.value;
   else if (group === 'shiftCount') state.profile.shiftCount = el.value === '' ? null : +el.value;
@@ -675,6 +690,7 @@ $('#tab-cal').addEventListener('click', e => {
   delete state.profile.colors; persist(); renderCal();
 });
 
+applyTheme();
 renderCal();
 // Chrome deja cerrar a la segunda pulsación de «atrás»: se vuelve a abrir
 $('#start').addEventListener('close', () => { if (!state.profile.ready) openStart(); });
