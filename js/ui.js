@@ -133,24 +133,22 @@ const opened = new Set();
 // colores propios por horario; las marcas (baja, falta...) conservan el suyo porque significan algo
 const DEFAULTS = { manana: '#c9474a', dia: '#a65a0c', tarde: '#25748d', libre: '#2f7a45', vacaciones: '#8a7400' };
 const textOn = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return r * 299 + g * 587 + b * 114 > 150000 ? '#000' : '#fff'; };
-function colourPicker() {
-  const colours = state.profile.colors ?? {};
-  const shifts = new Set(Object.values(state.days).filter(d => d.date.startsWith(month)).flatMap(d => d.segments.map(s => `${s.start}-${s.end}`)));
-  for (const k of Object.keys(colours)) if (k.includes(':')) shifts.add(k);
-  const initial = k => k === 'libre' || k === 'vacaciones' ? DEFAULTS[k] : DEFAULTS[k < '09:00' ? 'manana' : k < '13:00' ? 'dia' : 'tarde'];
-  return [...[...shifts].sort().map(k => [k, k.replace('-', ' a ')]), ['libre', 'Libre'], ['vacaciones', 'Vacaciones']]
-    .map(([k, l]) => `<label class="row colour"><span>${l}</span><input type="color" data-colour="${k}" value="${colours[k] ?? initial(k)}"></label>`).join('') +
-    '<button type="button" class="wide" data-uncolour>Volver a los colores de la app</button>';
+// el color se guarda por horario (o por libre y vacaciones): vale para todos los días iguales
+const colourKey = (start, end) => `${start}-${end}`;
+const defaultColour = k => DEFAULTS[k] ?? DEFAULTS[k < '09:00' ? 'manana' : k < '13:00' ? 'dia' : 'tarde'];
+function setColour(keys, value) {
+  if (value === null) return;
+  const colours = (state.profile.colors ??= {});
+  for (const k of keys) if (value) colours[k] = value; else delete colours[k];
 }
 
 const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${opened.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
 const keepOpen = () => { for (const d of document.querySelectorAll('details[data-fold]')) d.ontoggle = () => d.open ? opened.add(d.dataset.fold) : opened.delete(d.dataset.fold); };
-// debajo del calendario quedan el total del mes, la carga de turnos y la leyenda; las horas del año van en Resumen y los colores en Perfil
+// debajo del calendario quedan el total del mes, la carga de turnos y la leyenda; las horas del año van en Resumen y el color se elige al tocar un día
 const monthFold = () => fold('mes', `Total de horas <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${freeDays()}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`);
 const yearFold = () => fold('anio', `Horas de ${month.slice(0, 4)}`, yearCard());
 const loadFold = () => fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button>');
 const legendFold = () => fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${SHORT[k] ? `${SHORT[k]} · ` : ''}${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
-const colourFold = () => fold('colores', 'Colores de los turnos', colourPicker());
 // una línea con el próximo turno y las horas del mes
 function glance() {
   const next = Object.values(state.days).filter(d => d.date >= today && d.segments.length).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -394,12 +392,18 @@ function openDay(date) {
   const seg = i => day?.segments[i] ?? { start: '', end: '' };
   const dlg = $('#editor');
   const pair = (i, title) => `<div class="pair"><label>${title}: entrada<input type="time" name="s${i}" value="${seg(i).start}"></label><label>salida<input type="time" name="e${i}" value="${seg(i).end}"></label></div>`;
+  const first = day?.type ?? (day?.segments[0] ? colourKey(day.segments[0].start, day.segments[0].end) : null);
+  const shown = (first && state.profile.colors?.[first]) || (first ? defaultColour(first) : DEFAULTS.manana);
+  // null: no se ha tocado; '': volver al color de la app
+  let colour = null;
   dlg.innerHTML = `<form><h2>${new Date(date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
     ${recent.length ? `<div class="chips">${recent.map(([label], i) => `<button type="button" data-shift="${i}">${label}</button>`).join('')}</div>` : ''}
     <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button></div>
     ${state.profile.contract === 'parcial' ? `<label>Si es vacaciones: horas de ese día (pon esto antes de pulsar «Vacaciones»)<input type="number" name="vac" inputmode="decimal" min="0" max="12" step="0.01" value="${day?.vacMin ? +(day.vacMin / 60).toFixed(2) : ''}"></label>` : ''}
     <label>Hasta el día (opcional): para libre, vacaciones (quitan los turnos) o la marca<input type="date" name="until" min="${date}"></label>
     ${pair(0, 'Turno')}<details ${day?.segments[1] ? 'open' : ''}><summary>Jornada fraccionada (2º tramo)</summary>${pair(1, '2º tramo')}</details>
+    <label class="row colour"><span>Color<br><small>Vale para todos los días con este horario. Las marcas tienen el suyo.</small></span><input type="color" id="colour" value="${shown}"></label>
+    <button type="button" class="wide" data-a="uncolour">Quitar mi color</button>
     <label>Marca del turno<select name="tag"><option value="">Ninguna</option>${Object.entries(TAGS).map(([k, l]) => `<option value="${k}" ${day?.tag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <button type="button" class="wide" data-a="mark">Poner la marca a los turnos hasta ese día</button>
     <label><input type="checkbox" name="holiday" ${holiday ? 'checked' : ''}> Es festivo</label>
@@ -412,6 +416,15 @@ function openDay(date) {
     <button class="main wide">Guardar</button>
     <div class="bar"><button type="button" data-a="del">Borrar día</button><button type="button" data-a="close">Cerrar</button></div></form>`;
   const form = dlg.querySelector('form');
+  const swatch = form.querySelector('#colour');
+  swatch.oninput = swatch.onchange = () => { colour = swatch.value; };
+  // al escribir el horario, la muestra enseña el color que tiene ese horario
+  form.addEventListener('input', e => {
+    const { s0, e0 } = form.elements;
+    if (colour !== null || e.target === swatch || !s0.value || !e0.value) return;
+    const k = colourKey(s0.value, e0.value);
+    swatch.value = state.profile.colors?.[k] ?? defaultColour(k);
+  });
   form.onsubmit = e => {
     e.preventDefault();
     const v = n => form.elements[n].value;
@@ -421,15 +434,23 @@ function openDay(date) {
       segments: [0, 1].map(i => ({ start: v('s' + i), end: v('e' + i) })).filter(s => s.start || s.end),
     };
     if (v('tag')) next.tag = v('tag');
+    // en un día libre o de vacaciones se puede cambiar solo el color
+    if (day?.type && !next.segments.length) { setColour([day.type], colour); persist(); dlg.close(); renderCal(); return; }
     const auto = withHolidays({ date }, state.profile);
     if (next.holiday !== auto.holiday || next.holidayNext !== auto.holidayNext) next.holidayManual = true;
     const error = validateDay(next);
     if (error) { const w = dlg.querySelector('.warn'); w.textContent = error; w.hidden = false; return; }
+    setColour(next.segments.map(x => colourKey(x.start, x.end)), colour);
     state.days[date] = next; persist(); dlg.close(); renderCal();
   };
   dlg.onclick = e => {
     const a = e.target.dataset?.a;
     if (a === 'close') dlg.close();
+    if (a === 'uncolour') {
+      colour = '';
+      const { s0, e0 } = form.elements;
+      swatch.value = defaultColour(s0.value ? colourKey(s0.value, e0.value) : day?.type ?? 'manana');
+    }
     if (a === 'del') { delete state.days[date]; persist(); dlg.close(); renderCal(); }
     if (a === 'mark') {
       const until = form.elements.until.value;
@@ -450,7 +471,7 @@ function openDay(date) {
         // unas vacaciones sustituyen a los turnos del rango; un rango de libres no los pisa
         if (off === 'vacaciones' || d === date || !state.days[d]?.segments.length) state.days[d] = { date: d, type: off, segments: [], ...(vacMin > 0 && { vacMin }) };
       }
-      persist(); dlg.close(); renderCal();
+      setColour([off], colour); persist(); dlg.close(); renderCal();
     }
     const chosen = e.target.dataset?.shift;
     if (chosen !== undefined) {
@@ -513,7 +534,7 @@ function renderPer(message = '') {
   <details class="card"><summary>Importes de ${year} (cambia los que no coincidan)</summary>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11).</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
   <div class="card"><h2>Copia de seguridad</h2><p class="mut">Tus datos solo están en este móvil. Instala la app en la pantalla de inicio y guarda una copia de vez en cuando.</p>
-    <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import"${native ? '' : ' accept=".json,application/json"'}></label></div>` + colourFold();
+    <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import"${native ? '' : ' accept=".json,application/json"'}></label></div>`;
   keepOpen();
 }
 
@@ -684,19 +705,14 @@ $('#refresh').addEventListener('click', async () => {
 
 for (const id of ['#tab-res', '#tab-per']) {
   $(id).addEventListener('change', e => {
-    const { cycle, colour: key } = e.target.dataset;
+    const { cycle } = e.target.dataset;
     if (cycle) {
       const own = (state.profile.cycle ??= {})[month.slice(0, 4)] ??= {};
       if (cycle === 'rot') { own.rot = e.target.value; delete own.pos; }
       else if (e.target.value === '') delete own.pos;
       else own.pos = +e.target.value;
-    } else if (key) (state.profile.colors ??= {})[key] = e.target.value;
-    else return;
+    } else return;
     persist(); renders[tab]();
-  });
-  $(id).addEventListener('click', e => {
-    if (!('uncolour' in e.target.dataset)) return;
-    delete state.profile.colors; persist(); renders[tab]();
   });
 }
 
