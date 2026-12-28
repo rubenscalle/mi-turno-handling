@@ -1,6 +1,6 @@
 import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary, turnicidadAllowed } from './calc.js';
-import { readPayslip } from './payslip-pdf.js';
-import { savePayslip, removePayslip, getPayslip, listPayslips } from './payslips.js';
+import { readPayslip, inspectPayslip } from './payslip-pdf.js';
+import { savePayslip, updatePayslip, removePayslip, getPayslip, listPayslips } from './payslips.js';
 import { drawPdf } from './payslip-view.js';
 import { createStore } from './store.js';
 import { search, marks } from './search.js';
@@ -341,26 +341,30 @@ async function paintPayslips() {
   if (!list) { box.innerHTML = '<div class="warn">Este navegador no deja guardar archivos (por ejemplo, en modo privado).</div>'; return; }
   if (!list.length) { box.innerHTML = '<p class="mut">Aún no hay ninguna. Se quedan solo en este móvil.</p>'; return; }
   const item = n => {
-    const title = n.month ? monthTitle(n.month) : 'Sin fecha';
-    return `<div class="nomina"><button type="button" data-slip="${esc(n.id)}">${title}<small>${esc(n.name)}</small></button>${n.month ? `<button type="button" data-compare="${esc(n.id)}">Comparar</button>` : ''}<button type="button" data-unslip="${esc(n.id)}" aria-label="Borrar ${esc(n.name)}">✕</button></div>`;
+    // lo guardado antes de tener fecha y tipo se trata como nómina
+    const kind = n.kind ?? (n.month ? 'nomina' : '');
+    const day = n.date ? new Date(n.date + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }) : n.month ? monthTitle(n.month) : 'Sin fecha';
+    const label = { paga: 'Paga extra', vacaciones: 'Vacaciones', otro: 'Otro recibo' }[kind];
+    return `<div class="nomina"><button type="button" data-slip="${esc(n.id)}">${label ? `${label} · ` : ''}${day}<small>${esc(n.name)}</small></button>${kind === 'nomina' ? `<button type="button" data-compare="${esc(n.id)}">Comparar</button>` : ''}<button type="button" data-unslip="${esc(n.id)}" aria-label="Borrar ${esc(n.name)}">✕</button></div>` +
+      (n.month ? '' : `<label class="fecha">Ponle la fecha<input type="date" data-fecha="${esc(n.id)}"></label>`);
   };
   // por año y mes, lo más reciente arriba; lo que no se ha podido leer, al final
   const years = [...new Set(list.map(n => n.month.slice(0, 4)).filter(Boolean)), ...(list.some(n => !n.month) ? [''] : [])];
-  box.innerHTML = years.map(y => `<h3>${y || 'No se han podido leer'}</h3>` + list.filter(n => n.month.slice(0, 4) === y).map(item).join('')).join('') +
+  box.innerHTML = years.map(y => `<h3>${y || 'Sin fecha'}</h3>` + list.filter(n => n.month.slice(0, 4) === y).map(item).join('')).join('') +
     '<p class="mut">Se guardan solo en este móvil y no van en la copia de seguridad. Conserva el original.</p>';
 }
 async function addPayslips(files) {
   let saved = 0, unreadable = 0, failed = 0;
   for (const [i, file] of files.entries()) {
     $('#subidas').textContent = `Leyendo ${i + 1} de ${files.length}…`;
-    // lo que no se entiende (un escaneo, otro recibo) se guarda igual, sin fecha
-    const found = await file.arrayBuffer().then(readPayslip).catch(() => null);
-    try { await savePayslip(found?.month ?? '', file); saved++; if (!found) unreadable++; }
+    // lo que no se entiende (un escaneo) se guarda igual, para ponerle la fecha a mano
+    const info = await file.arrayBuffer().then(inspectPayslip).catch(() => ({ month: '', date: '', kind: '' }));
+    try { await savePayslip(info, file); saved++; if (!info.month) unreadable++; }
     catch { failed++; }
   }
   await paintPayslips();
   const box = $('#subidas');
-  if (box) box.textContent = `Guardadas: ${saved}.${unreadable ? ` Sin leer: ${unreadable}.` : ''}${failed ? ` No se han podido guardar: ${failed}.` : ''}`;
+  if (box) box.textContent = `Guardadas: ${saved}.${unreadable ? ` Sin fecha: ${unreadable}.` : ''}${failed ? ` No se han podido guardar: ${failed}.` : ''}`;
 }
 async function openPayslip(id) {
   const n = await getPayslip(id);
@@ -376,6 +380,12 @@ async function openPayslip(id) {
   try { await drawPdf(await n.file.arrayBuffer(), pages, pages.clientWidth); }
   catch { pages.innerHTML = '<div class="warn">No se ha podido mostrar. Usa «Guardar el PDF».</div>'; }
 }
+$('#tab-res').addEventListener('change', async e => {
+  const { fecha } = e.target.dataset, date = e.target.value;
+  if (!fecha || !date) return;
+  const n = await getPayslip(fecha);
+  if (n) { await updatePayslip({ ...n, date, month: date.slice(0, 7), kind: 'otro' }); paintPayslips(); }
+});
 $('#tab-res').addEventListener('click', async e => {
   const slip = e.target.closest('[data-slip]'), gone = e.target.closest('[data-unslip]'), compare = e.target.closest('[data-compare]');
   if (slip) return openPayslip(slip.dataset.slip);

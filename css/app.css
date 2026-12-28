@@ -81,3 +81,4 @@ mark{background:#ffe08a;color:#000;border-radius:3px}
 #viewer .pages canvas{display:block;width:100%;height:auto;background:#fff;margin-bottom:8px}
 #viewer a.wide{display:block;text-align:center;padding:10px;margin-bottom:8px;color:inherit}
 .nomina button[data-compare]{flex:none;font-size:14px}
+.fecha{font-size:13px;margin-bottom:10px}

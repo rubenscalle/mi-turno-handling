@@ -21,8 +21,9 @@ async function run(mode, action) {
 }
 
 // mismo mes y mismo nombre de archivo se sustituye; otro documento del mes (la paga, por ejemplo) se añade
-export const savePayslip = (month, file) => run('readwrite', s => s.put({ id: `${month}|${file.name}`, month, name: file.name, file }));
+export const savePayslip = ({ month, date, kind }, file) => run('readwrite', s => s.put({ id: `${month}|${file.name}`, month, date, kind, name: file.name, file }));
+export const updatePayslip = record => run('readwrite', s => s.put(record));
 export const removePayslip = id => run('readwrite', s => s.delete(id));
 export const getPayslip = id => run('readonly', s => s.get(id));
 // la más reciente primero
-export const listPayslips = async () => (await run('readonly', s => s.getAll())).sort((a, b) => b.month.localeCompare(a.month) || a.name.localeCompare(b.name));
+export const listPayslips = async () => (await run('readonly', s => s.getAll())).sort((a, b) => b.month.localeCompare(a.month) || (b.date ?? '').localeCompare(a.date ?? '') || a.name.localeCompare(b.name));
