@@ -319,7 +319,7 @@ function settingsFields(s) {
 // lo que no se ha podido emparejar en la última lectura; no se guarda
 let unread = {};
 function compareBody() {
-  const picker = '<label>PDF de tu nómina<input type="file" id="nomina" accept="application/pdf,.pdf"></label><small>Se lee en este móvil y no se envía a ningún sitio. Solo se guardan los importes.</small>';
+  const picker = '<p class="mut">Para comparar, sube la nómina en «Mis nóminas» y pulsa «Comparar» en la que quieras.</p>';
   const real = state.profile.real?.[month];
   if (!real) return picker;
   let c;
@@ -339,11 +339,28 @@ async function paintPayslips() {
   const box = $('#nominas');
   if (!box) return;
   if (!list) { box.innerHTML = '<div class="warn">Este navegador no deja guardar archivos (por ejemplo, en modo privado).</div>'; return; }
-  if (!list.length) { box.innerHTML = '<p class="mut">Cada nómina que subas en «Comparar con mi nómina» quedará guardada aquí.</p>'; return; }
-  const years = [...new Set(list.map(n => n.month.slice(0, 4)))];
-  box.innerHTML = years.map(y => `<h3>${y}</h3>` + list.filter(n => n.month.startsWith(y)).map(n =>
-    `<div class="nomina"><button type="button" data-slip="${esc(n.id)}">${monthTitle(n.month)}<small>${esc(n.name)}</small></button><button type="button" data-unslip="${esc(n.id)}" aria-label="Borrar la nómina de ${monthTitle(n.month)} de ${y}">✕</button></div>`).join('')).join('') +
+  if (!list.length) { box.innerHTML = '<p class="mut">Aún no hay ninguna. Se quedan solo en este móvil.</p>'; return; }
+  const item = n => {
+    const title = n.month ? monthTitle(n.month) : 'Sin fecha';
+    return `<div class="nomina"><button type="button" data-slip="${esc(n.id)}">${title}<small>${esc(n.name)}</small></button>${n.month ? `<button type="button" data-compare="${esc(n.id)}">Comparar</button>` : ''}<button type="button" data-unslip="${esc(n.id)}" aria-label="Borrar ${esc(n.name)}">✕</button></div>`;
+  };
+  // por año y mes, lo más reciente arriba; lo que no se ha podido leer, al final
+  const years = [...new Set(list.map(n => n.month.slice(0, 4)).filter(Boolean)), ...(list.some(n => !n.month) ? [''] : [])];
+  box.innerHTML = years.map(y => `<h3>${y || 'No se han podido leer'}</h3>` + list.filter(n => n.month.slice(0, 4) === y).map(item).join('')).join('') +
     '<p class="mut">Se guardan solo en este móvil y no van en la copia de seguridad. Conserva el original.</p>';
+}
+async function addPayslips(files) {
+  let saved = 0, unreadable = 0, failed = 0;
+  for (const [i, file] of files.entries()) {
+    $('#subidas').textContent = `Leyendo ${i + 1} de ${files.length}…`;
+    // lo que no se entiende (un escaneo, otro recibo) se guarda igual, sin fecha
+    const found = await file.arrayBuffer().then(readPayslip).catch(() => null);
+    try { await savePayslip(found?.month ?? '', file); saved++; if (!found) unreadable++; }
+    catch { failed++; }
+  }
+  await paintPayslips();
+  const box = $('#subidas');
+  if (box) box.textContent = `Guardadas: ${saved}.${unreadable ? ` Sin leer: ${unreadable}.` : ''}${failed ? ` No se han podido guardar: ${failed}.` : ''}`;
 }
 async function openPayslip(id) {
   const n = await getPayslip(id);
@@ -360,8 +377,13 @@ async function openPayslip(id) {
   catch { pages.innerHTML = '<div class="warn">No se ha podido mostrar. Usa «Guardar el PDF».</div>'; }
 }
 $('#tab-res').addEventListener('click', async e => {
-  const slip = e.target.closest('[data-slip]'), gone = e.target.closest('[data-unslip]');
+  const slip = e.target.closest('[data-slip]'), gone = e.target.closest('[data-unslip]'), compare = e.target.closest('[data-compare]');
   if (slip) return openPayslip(slip.dataset.slip);
+  if (compare) {
+    const n = await getPayslip(compare.dataset.compare);
+    if (n) { await loadPayslip(n.file); $('[data-fold=comparar]').scrollIntoView(); }
+    return;
+  }
   if (gone && confirm('¿Borrar esta nómina de la app?')) { await removePayslip(gone.dataset.unslip); paintPayslips(); }
 });
 
@@ -372,10 +394,7 @@ async function loadPayslip(file) {
     (state.profile.real ??= {})[month] = found.amounts;
     unread[month] = found.unknown;
     if (found.irpfRate !== null) (state.profile.irpfMonth ??= {})[month] = found.irpfRate;
-    // si no cabe o el navegador no deja guardar, la comparación sigue valiendo
-    const kept = await savePayslip(month, file).then(() => true, () => false);
     persist(); opened.add('comparar'); renderRes();
-    if (!kept) $('[data-fold=comparar]').insertAdjacentHTML('beforeend', '<div class="warn">Las cifras se han leído, pero el PDF no se ha podido guardar en este móvil.</div>');
   } catch (err) {
     opened.add('comparar'); renderRes();
     $('[data-fold=comparar]').insertAdjacentHTML('beforeend', `<div class="warn">${esc(err.message)}</div>`);
@@ -429,8 +448,8 @@ function renderRes() {
       fold('nomina', `Nómina de ${thisName} <span>pluses de ${prevName}</span>`, prodField(shift(month, -1)) + payslipDetail(pay)) : '') +
     fold('pluses', `Pluses de ${thisName} <span>se cobran en ${nextName}</span>`, prodField(month) + (lines.length ? generated(lines) : '<p>No hay turnos apuntados este mes.</p>')) +
     fold('ajustes', 'Ajustes del mes', settingsFields(pay)) +
+    fold('nominas', 'Mis nóminas', '<label>Subir nóminas (PDF, puedes elegir varias)<input type="file" id="subir" accept="application/pdf,.pdf" multiple></label><p class="mut" id="subidas" role="status"></p><div id="nominas"></div>') +
     fold('comparar', 'Comparar con mi nómina', compareBody()) +
-    fold('nominas', 'Mis nóminas', '<div id="nominas"></div>') +
     fold('anio', `Año ${month.slice(0, 4)}`, yearCard() + (vacation ? `<hr>${vacation}` : '') + yearSummaryCard());
   paintPayslips();
   keepOpen();
@@ -665,7 +684,7 @@ $('#tab-res').addEventListener('click', e => {
 
 $('#tab-res').addEventListener('change', e => {
   const { id, value } = e.target;
-  if (id === 'nomina') { if (e.target.files[0]) loadPayslip(e.target.files[0]); return; }
+  if (id === 'subir') { if (e.target.files.length) addPayslips([...e.target.files]); e.target.value = ''; return; }
   if (id === 'prod') (state.profile.productivity ??= {})[e.target.dataset.month] = +value;
   else if (id === 'base') (state.profile.baseDays ??= {})[month] = value === '' ? 30 : Math.min(30, Math.max(0, +value));
   else if (id === 'irpf') {

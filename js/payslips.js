@@ -25,4 +25,4 @@ export const savePayslip = (month, file) => run('readwrite', s => s.put({ id: `$
 export const removePayslip = id => run('readwrite', s => s.delete(id));
 export const getPayslip = id => run('readonly', s => s.get(id));
 // la más reciente primero
-export const listPayslips = async () => (await run('readonly', s => s.getAll())).sort((a, b) => b.id.localeCompare(a.id));
+export const listPayslips = async () => (await run('readonly', s => s.getAll())).sort((a, b) => b.month.localeCompare(a.month) || a.name.localeCompare(b.name));
