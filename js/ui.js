@@ -299,14 +299,17 @@ function payslipDetail(s) {
     ${s.extraPay ? `<b>${s.extraPay.label}</b><small> (recibo aparte)</small>${money('Bruto', s.extraPay.gross)}${s.irpf ? money(`IRPF <small>(${num(s.irpf)} %)</small>`, s.extraPay.irpf) : ''}${money('Líquido', s.extraPay.net)}` : ''}
     <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses y turnicidad de ${monthName(shift(month, -1))}; fijos de ${monthName(month)}. No calcula bajas, anticipos ni atrasos. Orientativo.</p>`;
 }
+// la productividad se genera en marzo, junio, septiembre y diciembre; se elige ahí o en la nómina en la que se cobra
+function prodField(generated) {
+  const quarter = { '03': 1, '06': 2, '09': 3, '12': 4 }[generated.slice(5)];
+  if (!quarter) return '';
+  const current = state.profile.productivity?.[generated] ?? 70;
+  return `<label>Productividad del ${quarter}º trimestre (art. 26.14)<select id="prod" data-month="${generated}">${[[100, 'Completa (100 %)'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [0, 'No la cobro']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+}
 function settingsFields(s) {
-  // se cobra en enero, abril, julio y octubre; el dato se guarda en el mes que cierra el trimestre
-  const quarter = { '01': 4, '04': 1, '07': 2, '10': 3 }[month.slice(5)];
-  const current = state.profile.productivity?.[shift(month, -1)] ?? 100;
   return `${s && state.profile.contract === 'parcial' ? `<label>Jornada de ${monthName(month)} (%, la de tu nómina)<input id="jornadames" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${s.jornada}"></label>
     <small>${s.origin.source === 'calendario' ? `Calculada con ${num(s.origin.hours)} h del calendario sobre 155,63.` : s.origin.source === 'mano' ? 'Escrita a mano. Borra la casilla para volver al cálculo.' : 'No hay turnos este mes: se usa la del contrato.'}</small>
     ${s.origin.missing ? `<div class="warn">Hay ${s.origin.missing} días de vacaciones sin horas: tócalos en el calendario y ponlas.</div>` : ''}` : ''}
-    ${quarter ? `<label>Productividad del ${quarter}º trimestre (art. 26.14)<select id="prod">${[[100, 'Completa (100 %)'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [0, 'No la cobro']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     <label>Días de salario base en la nómina (30 si es completo)<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label>
     <label>Base por incapacidad temporal (solo con baja)<input id="itbase" type="number" inputmode="decimal" min="0" step="0.01" value="${state.profile.itBase?.[month] ?? ''}"></label>`;
 }
@@ -380,14 +383,14 @@ function renderRes() {
     if (v.base) vacation = `${row(`Variable en vacaciones ${month.slice(0, 4)}`, euro(v.total))}<small>${v.days} días × ${euro(v.perDay)}, art. 37. Estimación; se cobra en marzo de ${+month.slice(0, 4) + 1}.</small>`;
   } catch (e) { error ||= e.message; }
   const next = lines.filter(l => NEXT_MONTH.includes(l.id)).reduce((a, l) => a + Math.round(l.amount * 100), 0) / 100;
-  const nextName = new Date(shift(month, 1) + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long' });
+  const [prevName, thisName, nextName] = [-1, 0, 1].map(d => new Date(shift(month, d) + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long' }));
   $('#tab-res').innerHTML = monthBar() + (error ? `<div class="warn">${esc(error)}</div>` : '') +
-    (pay ? `<div class="card hero"><div class="row"><span>${pay.irpf ? 'Vas a cobrar' : 'Neto sin IRPF'}<br><small>nómina de ${monthName(month)}</small></span><span class="total">${euro(pay.net)}</span></div>
+    (pay ? `<div class="card hero"><div class="row"><span>${pay.irpf ? 'Vas a cobrar' : 'Neto sin IRPF'}<br><small>nómina de ${monthName(month)}, con pluses de ${prevName}</small></span><span class="total">${euro(pay.net)}</span></div>
       <label>Tu IRPF (%)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" placeholder="Escríbelo para afinar el importe" value="${pay.irpf ?? ''}"></label>
       <small>Si comparas una nómina en PDF, se ajusta solo al de ese mes.</small><br>
       ${next ? `<small>Lo que generas este mes: ${euro(next)} brutos, en ${nextName}.</small>` : ''}</div>` +
-      fold('nomina', 'Nómina', payslipDetail(pay)) : '') +
-    fold('pluses', 'Pluses', lines.length ? generated(lines) : '<p>No hay turnos apuntados este mes.</p>') +
+      fold('nomina', `Nómina de ${thisName} <span>pluses de ${prevName}</span>`, prodField(shift(month, -1)) + payslipDetail(pay)) : '') +
+    fold('pluses', `Pluses de ${thisName} <span>se cobran en ${nextName}</span>`, prodField(month) + (lines.length ? generated(lines) : '<p>No hay turnos apuntados este mes.</p>')) +
     fold('ajustes', 'Ajustes del mes', settingsFields(pay)) +
     fold('comparar', 'Comparar con mi nómina', compareBody()) +
     fold('anio', `Año ${month.slice(0, 4)}`, yearCard() + (vacation ? `<hr>${vacation}` : '') + yearSummaryCard());
@@ -601,7 +604,7 @@ $('#tab-res').addEventListener('click', e => {
 $('#tab-res').addEventListener('change', e => {
   const { id, value } = e.target;
   if (id === 'nomina') { if (e.target.files[0]) loadPayslip(e.target.files[0]); return; }
-  if (id === 'prod') (state.profile.productivity ??= {})[shift(month, -1)] = +value;
+  if (id === 'prod') (state.profile.productivity ??= {})[e.target.dataset.month] = +value;
   else if (id === 'base') (state.profile.baseDays ??= {})[month] = value === '' ? 30 : Math.min(30, Math.max(0, +value));
   else if (id === 'irpf') {
     const own = state.profile.irpfMonth ??= {};
