@@ -98,7 +98,7 @@ function yearCard() {
   const rest = left === null ? 'Pon tu porcentaje de jornada en Perfil para saber cuántas faltan.'
     : left > 0 ? `Te faltan <b>${num(left)} h</b> de ${num(target)} h.` : `Has cumplido las ${num(target)} h${left < 0 ? ` y llevas ${num(-left)} h de más` : ''}.`;
   const eligible = state.profile.contract === 'completo' && !state.profile.temporal;
-  return `<div>${eligible ? `${cycleCard(year)}<hr>` : ''}<div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small>${eligible ? '' : `${yearForecast(year, previous, target)}<div class="warn">Para estimar el año entero y el exceso de jornada, pon en Perfil contrato a tiempo completo e indefinido. Ahora tienes ${state.profile.contract === 'parcial' ? 'tiempo parcial' : 'tiempo completo'}, ${state.profile.temporal ? 'temporal' : 'indefinido'}.</div>`}</div>`;
+  return `<div>${eligible ? `${cycleCard(year)}<hr>` : ''}<div class="row"><span>Llevas en ${year}</span><b>${num(done)} h</b></div><p>${rest}</p><small>Turnos apuntados hasta hoy${previous ? ` más ${num(previous)} h previas` : ''}, sin horas extra aparte. Las bajas y los permisos suman; las faltas y suspensiones, no. Las vacaciones no suman: la jornada anual ya las descuenta.</small>${eligible ? '' : `${yearForecast(year, previous, target)}<div class="warn">Para estimar el año entero y el exceso de jornada, elige en Perfil «Fijo a tiempo completo». Ahora tienes «${KINDS.find(([k]) => k === kindOf(state.profile))[1]}».</div>`}</div>`;
 }
 
 // la fecha de la última copia va en su propia clave: no forma parte de los datos
@@ -503,6 +503,12 @@ const local = () => state.profile.local ?? MALAGA;
 
 function renderPerOpen() { renderPer(); $('#fest').open = true; }
 
+// el contrato se elige de una vez; por dentro son jornada, temporalidad y si es discontinuo.
+// El fijo discontinuo se calcula como el parcial: por las horas de cada mes.
+const KINDS = [['fc', 'Fijo a tiempo completo'], ['fp', 'Fijo a tiempo parcial'], ['fd', 'Fijo discontinuo'], ['ec', 'Eventual a tiempo completo'], ['ep', 'Eventual a tiempo parcial']];
+const kindOf = p => p.temporal ? (p.contract === 'completo' ? 'ec' : 'ep') : p.discontinuo ? 'fd' : p.contract === 'completo' ? 'fc' : 'fp';
+const fromKind = k => ({ contract: k === 'fc' || k === 'ec' ? 'completo' : 'parcial', temporal: k[0] === 'e', discontinuo: k === 'fd' });
+
 // claro, oscuro o como el móvil: se fuerzan las reglas oscuras de la hoja de estilos
 const DARK = '(prefers-color-scheme: dark)';
 const darkRules = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => r.media?.mediaText.includes('prefers-color-scheme'));
@@ -522,11 +528,10 @@ function renderPer(message = '') {
   <div class="card"><h2>Tu puesto</h2>
     <label>Grupo<select name="group">${opt('aux', 'Servicios auxiliares', p.group)}${opt('admin', 'Administrativos', p.group)}${opt('tec', 'Técnicos gestores', p.group)}</select></label>
     <label>Nivel<select name="level">${['Entrada', 2, 3, 4, 5, 6, 7].map((n, i) => opt(i, n, p.level)).join('')}</select></label>
-    <label>Contrato<select name="contract">${opt('completo', 'Tiempo completo', p.contract)}${opt('parcial', 'Tiempo parcial', p.contract)}</select></label>
+    <label>Tu contrato<select name="kind">${KINDS.map(([v, l]) => opt(v, l, kindOf(p))).join('')}</select></label>
     ${p.contract === 'parcial' ? `<label>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>` : ''}
     <div class="row"><span>Horas al año<br><small>art. 31 del convenio de Azul Handling</small></span><b>${annualHours(p) === null ? 'Pon tu porcentaje' : `${num(annualHours(p))} h`}</b></div>
     <label>Pagas<select name="pagas">${opt(12, '12 (extras prorrateadas)', p.pagas ?? 12)}${opt(14, '14 (extras en julio y diciembre)', p.pagas ?? 12)}</select></label>
-    <label>Duración del contrato<select name="temporal">${opt('no', 'Indefinido', p.temporal ? 'si' : 'no')}${opt('si', 'Temporal', p.temporal ? 'si' : 'no')}</select></label>
   </div>
   ${fold('p-pluses', 'Pluses fijos', FIXED.map(([k, l]) => { const off = k === 'turnicidad' && !turnicidadAllowed(p); return `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] && !off ? 'checked' : ''} ${off ? 'disabled' : ''}> ${l}</label>`; }).join('') +
     (turnicidadAllowed(p) ? `<label>Turnos distintos al mes, para la turnicidad (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>`
@@ -578,7 +583,7 @@ $('#tab-per').addEventListener('change', async e => {
   }
   else if (group === 'pagas') state.profile.pagas = +el.value;
   else if (group === 'theme') { if (el.value) state.profile.theme = el.value; else delete state.profile.theme; applyTheme(); }
-  else if (group === 'temporal') state.profile.temporal = el.value === 'si';
+  else if (group === 'kind') Object.assign(state.profile, fromKind(el.value));
   else if (group === 'level') state.profile.level = +el.value;
   else if (group === 'shiftCount') state.profile.shiftCount = el.value === '' ? null : +el.value;
   else if (group === 'jornada') state.profile.jornada = el.value === '' ? null : Math.min(100, Math.max(0, +el.value));
@@ -587,7 +592,7 @@ $('#tab-per').addEventListener('change', async e => {
   else if (group === 'previous') (state.profile.previousHours ??= {})[month.slice(0, 4)] = Math.max(0, +el.value);
   else state.profile[group] = el.value;
   persist();
-  if (group === 'jornada' || group === 'contract' || group === 'temporal') renderPer();
+  if (group === 'jornada' || group === 'kind') renderPer();
 });
 $('#tab-per').addEventListener('click', e => {
   const gone = e.target.dataset.local;
@@ -660,9 +665,8 @@ function openStart(error = '') {
     ${error ? `<div class="warn">${esc(error)}</div>` : ''}
     ${select('group', 'Grupo', [['aux', 'Servicios auxiliares'], ['admin', 'Administrativos'], ['tec', 'Técnicos gestores']], used ? p.group : '')}
     ${select('level', 'Nivel', ['Entrada', 2, 3, 4, 5, 6, 7].map((n, i) => [i, n]), used ? p.level : '')}
-    ${select('contract', 'Contrato', [['completo', 'Tiempo completo'], ['parcial', 'Tiempo parcial']], used ? p.contract : '')}
+    ${select('kind', 'Tu contrato', KINDS, used && p.temporal !== undefined ? kindOf(p) : '')}
     <label hidden>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>
-    ${select('temporal', 'Duración del contrato', [['no', 'Indefinido'], ['si', 'Temporal']], p.temporal === undefined ? '' : p.temporal ? 'si' : 'no')}
     ${select('pagas', 'Pagas', [[12, '12 (extras prorrateadas)'], [14, '14 (extras en julio y diciembre)']], p.pagas ?? '')}
     <label>IRPF actual (%, opcional), luego se cambia cada mes en Resumen<input name="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${p.irpf ?? ''}"></label>
     <p class="mut">Pluses fijos: marca solo los que cobres.</p>
@@ -671,11 +675,11 @@ function openStart(error = '') {
     <label>¿Ya tienes una copia de seguridad? Restáurala<input type="file" name="copy"${native ? '' : ' accept=".json,application/json"'}></label></form>`;
   const form = dlg.querySelector('form');
   const part = () => {
-    const partial = form.elements.contract.value === 'parcial';
+    const partial = !!form.elements.kind.value && fromKind(form.elements.kind.value).contract === 'parcial';
     form.elements.jornada.closest('label').hidden = !partial;
     form.elements.jornada.required = partial;
     const turn = form.elements['fixed.turnicidad'];
-    turn.disabled = !turnicidadAllowed({ contract: form.elements.contract.value, temporal: form.elements.temporal.value === 'si' });
+    turn.disabled = !!form.elements.kind.value && !turnicidadAllowed(fromKind(form.elements.kind.value));
     if (turn.disabled) turn.checked = false;
   };
   part();
@@ -694,9 +698,9 @@ function openStart(error = '') {
       w.textContent = 'La turnicidad no se cobra junto con la jornada irregular ni con el plus FTP (art. 26).';
       return w.scrollIntoView();
     }
-    Object.assign(state.profile, { group: v('group'), level: +v('level'), contract: v('contract'), temporal: v('temporal') === 'si',
+    Object.assign(state.profile, { group: v('group'), level: +v('level'), ...fromKind(v('kind')),
       pagas: +v('pagas'), irpf: v('irpf') === '' ? null : +v('irpf'), fixed, ready: true });
-    if (v('contract') === 'parcial') state.profile.jornada = +v('jornada');
+    if (state.profile.contract === 'parcial') state.profile.jornada = +v('jornada');
     persist(); dlg.close(); renders[tab]();
   };
   if (!dlg.open) dlg.showModal();

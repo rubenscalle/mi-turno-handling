@@ -39,6 +39,7 @@ function check(s) {
     optional(profile.irpf, v => v === null || (amount(v) && v <= 60)) &&
     optional(profile.pagas, v => v === 12 || v === 14) &&
     optional(profile.temporal, v => typeof v === 'boolean') &&
+    optional(profile.discontinuo, v => typeof v === 'boolean') &&
     optional(profile.ready, v => typeof v === 'boolean') &&
     optional(profile.real, o => isObj(o) && Object.values(o).every(m => isObj(m) && Object.values(m).every(Number.isFinite))) &&
     optional(profile.itBase, o => isObj(o) && Object.values(o).every(amount)) &&
