@@ -718,6 +718,21 @@ for (const id of ['#tab-res', '#tab-per']) {
   });
 }
 
+// deslizar el dedo sobre el calendario: hacia arriba, mes siguiente; hacia abajo, el anterior. Fuera de él la página se desplaza normal
+let swipe = null;
+$('#tab-cal').addEventListener('touchstart', e => {
+  swipe = e.touches.length === 1 && e.target.closest('.grid') ? e.touches[0] : null;
+}, { passive: true });
+$('#tab-cal').addEventListener('touchend', e => {
+  if (!swipe) return;
+  const dx = e.changedTouches[0].clientX - swipe.clientX, dy = e.changedTouches[0].clientY - swipe.clientY;
+  swipe = null;
+  if (Math.abs(dy) < 50 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+  e.preventDefault(); // que soltar el dedo no abra además el día
+  month = shift(month, dy < 0 ? 1 : -1);
+  renderCal();
+});
+
 // el botón de la cabecera cambia al modo contrario del que se está viendo; "Automático" se recupera en Perfil
 $('#theme').onclick = () => {
   const dark = (state.profile.theme ?? (matchMedia(DARK).matches ? 'dark' : 'light')) === 'dark';

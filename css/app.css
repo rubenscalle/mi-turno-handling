@@ -62,3 +62,6 @@ header{padding-bottom:4px}h1{font-size:16px}header small{font-size:11px}
 .grid .pill.libre i:first-child{background:color-mix(in srgb,var(--c) 14%,var(--card));color:color-mix(in srgb,var(--c) 55%,var(--fg));border-radius:6px;font-weight:600}
 .grid .pill.libre i:last-child{display:none}
 summary{padding:12px;margin:-12px}details[open]>summary{margin-bottom:0}
+/* sin esto el navegador se queda el gesto para desplazar la página */
+#tab-cal .grid{touch-action:none}
+#tab-cal .grid button{touch-action:none}
