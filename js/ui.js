@@ -502,6 +502,7 @@ const RATES = [['turnos2', 'Turnicidad 2 turnos (€/mes)'], ['turnos3', 'Turnic
 const FIXED = [['turnicidad', 'Turnicidad (trabajo a turnos)'], ['supervision', 'Supervisión'], ['jefatura', 'Agente jefe / jefatura'], ['multitask', 'Multi-tasking (rampa u operaciones, con funciones extra)'], ['ftp', 'Plus FTP'], ['irregular', 'Jornada irregular']];
 
 const local = () => state.profile.local ?? MALAGA;
+const APP_URL = 'https://rubenscalle.github.io/mi-turno-handling/';
 const placeOf = code => ({ region: AIRPORTS[code].region, local: Object.keys(AIRPORTS[code].local) });
 
 function renderPerOpen() { renderPer(); $('#fest').open = true; }
@@ -554,6 +555,11 @@ function renderPer(message = '') {
   </details>
   <details class="card" data-fold="p-importes" ${opened.has('p-importes') ? 'open' : ''}><summary>Importes de ${year}</summary><p class="mut">Cambia los que no coincidan con tu nómina.</p>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11).</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
+  ${fold('p-compartir', 'Compartir la app', `<img class="qr" src="qr.png" alt="Código QR con la dirección de la app" width="200" height="200">
+    <p>Que tu compañero lo escanee con la cámara. Después, para instalarla:</p>
+    <p><b>iPhone:</b> en Safari, botón Compartir y «Añadir a pantalla de inicio».<br><b>Android:</b> en Chrome, menú ⋮ e «Instalar aplicación» o «Añadir a pantalla de inicio».</p>
+    <button type="button" class="main wide" id="share">Enviar el enlace</button><p class="mut" id="shared">${APP_URL}</p>
+    <small>Se comparte solo la app, nunca tus turnos ni tus datos.</small>`)}
   ${fold('p-tema', 'Apariencia', `<label>Modo<select name="theme">${opt('', 'Automático (como el dispositivo)', p.theme ?? '')}${opt('light', 'Claro', p.theme)}${opt('dark', 'Oscuro', p.theme)}</select></label>`)}
   ${fold('p-copia', 'Copia de seguridad', `<p class="mut">Tus turnos se guardan solos en este móvil. La copia sirve por si cambias de móvil o se borran los datos. Instala la app en la pantalla de inicio.</p>
     <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import"${native ? '' : ' accept=".json,application/json"'}></label>`)}`;
@@ -606,6 +612,10 @@ $('#tab-per').addEventListener('click', e => {
   const gone = e.target.dataset.local;
   if (gone) { state.profile.local = local().filter(d => d !== gone); persist(); renderPerOpen(); }
   if (e.target.id === 'reset') { state.overrides = {}; persist(); renderPer('Importes restaurados.'); }
+  if (e.target.id === 'share') {
+    if (navigator.share) navigator.share({ title: 'Mi Turno Handling', url: APP_URL }).catch(() => {}); // cerrar el menú de compartir no es un error
+    else navigator.clipboard?.writeText(APP_URL).then(() => { $('#shared').textContent = 'Enlace copiado.'; });
+  }
   if (e.target.id === 'export') backupNow().then(msg => { if (msg) renderPer(msg); });
 });
 
