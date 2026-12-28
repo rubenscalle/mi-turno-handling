@@ -345,7 +345,11 @@ async function paintPayslips() {
     const kind = n.kind ?? (n.month ? 'nomina' : '');
     const day = n.date ? new Date(n.date + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }) : n.month ? monthTitle(n.month) : 'Sin fecha';
     const label = { paga: 'Paga extra', vacaciones: 'Vacaciones', otro: 'Otro recibo' }[kind];
-    return `<div class="nomina"><button type="button" data-slip="${esc(n.id)}">${label ? `${label} · ` : ''}${day}<small>${esc(n.name)}</small></button>${kind === 'nomina' ? `<button type="button" data-compare="${esc(n.id)}">Comparar</button>` : ''}<button type="button" data-unslip="${esc(n.id)}" aria-label="Borrar ${esc(n.name)}">✕</button></div>` +
+    // en la nómina manda el mes que se cobra: se paga a primeros del siguiente y el día de pago despista
+    const nomina = kind === 'nomina' && n.month;
+    const head = nomina ? monthTitle(n.month) : `${label ? `${label} · ` : ''}${day}`;
+    const sub = nomina && n.date ? `Pagada el ${day} · ${n.name}` : n.name;
+    return `<div class="nomina"><button type="button" data-slip="${esc(n.id)}">${head}<small>${esc(sub)}</small></button>${kind === 'nomina' ? `<button type="button" data-compare="${esc(n.id)}">Comparar</button>` : ''}<button type="button" data-unslip="${esc(n.id)}" aria-label="Borrar ${esc(n.name)}">✕</button></div>` +
       (n.month ? '' : `<label class="fecha">Ponle la fecha<input type="date" data-fecha="${esc(n.id)}"></label>`);
   };
   // por año y mes, lo más reciente arriba; lo que no se ha podido leer, al final
