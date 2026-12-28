@@ -632,20 +632,22 @@ $('#tab-res').addEventListener('change', e => {
   persist(); renderRes();
 });
 
-const DOCS = { azul: 'Convenio Azul Handling', sector: 'Convenio del sector handling', revision2026: 'Revisión salarial 2026 (sector)', sentencia: 'Sentencia 16/2026', estatuto: 'Estatuto de los Trabajadores' };
+const DOCS = { azul: 'Convenio Azul Handling', sector: 'Convenio del sector handling', revision2026: 'Revisión salarial 2026 (sector)', sentencia: 'Sentencia 16/2026', sentenciaTS: 'Sentencia del Supremo (sector)', lgtbi: 'Medidas LGTBI (sector)', estatuto: 'Estatuto de los Trabajadores' };
 let articles;
-// fechas de publicación en el BOE; del Estatuto, la última actualización del texto consolidado. Los textos se cargaron el 14/12/2026
+// fechas de publicación en el BOE; del Estatuto, la última actualización del texto consolidado. Revisados el 28/12/2026
 const boe = (day, id) => `https://www.boe.es/boe/dias/${day}/pdfs/${id}.pdf`;
 const SOURCES = [
   ['azul', 'BOE del 02/08/2025', boe('2025/08/02', 'BOE-A-2025-16042')],
   ['sentencia', 'BOE del 16/02/2026', boe('2026/02/16', 'BOE-A-2026-3598')],
-  ['sector', 'BOE del 17/10/2022', boe('2022/10/17', 'BOE-A-2022-16972')],
+  ['sector', 'BOE del 17/10/2022; art. 19 cambiado el 17/01/2026', boe('2022/10/17', 'BOE-A-2022-16972')],
+  ['sentenciaTS', 'BOE del 03/11/2025', boe('2025/11/03', 'BOE-A-2025-22225')],
+  ['lgtbi', 'BOE del 17/01/2026', boe('2026/01/17', 'BOE-A-2026-1053')],
   ['revision2026', 'BOE del 26/03/2026', boe('2026/03/26', 'BOE-A-2026-7015')],
   ['estatuto', 'Actualizado el 25/11/2026', 'https://www.boe.es/buscar/act.php?id=BOE-A-2015-11430'],
 ];
 const sourceList = () => `<p class="mut">Escribe una palabra para buscar en estos documentos. Toca uno para abrirlo entero en el BOE.</p>
   <div class="card">${SOURCES.map(([id, date, url]) => `<a class="doc" href="${url}" target="_blank" rel="noopener"><b>${DOCS[id]}</b><small>${date}</small></a>`).join('')}</div>
-  <p class="mut">Textos cargados en la app el 14/12/2026.</p>`;
+  <p class="mut">Textos revisados en la app el 28/12/2026.</p>`;
 async function renderSearch() {
   const q = $('#q').value;
   try { articles ??= await (await fetch('data/convenios.json')).json(); }
