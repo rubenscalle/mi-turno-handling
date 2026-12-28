@@ -5,7 +5,7 @@ import { search } from './search.js';
 import { rotate, markRange } from './rotation.js';
 import { readRoster, importDays } from './roster-pdf.js';
 import { tarifaFor } from './tarifas.js';
-import { withHolidays, REGIONS, MALAGA } from './holidays.js';
+import { withHolidays, holidayName, holidaysOf, REGIONS, MALAGA } from './holidays.js';
 
 const store = createStore(localStorage);
 let state = store.load();
@@ -409,7 +409,9 @@ function openDay(date) {
   const shown = (first && state.profile.colors?.[first]) || (first ? defaultColour(first) : DEFAULTS.manana);
   // null: no se ha tocado; '': volver al color de la app
   let colour = null;
+  const feast = holidayName(date, state.profile);
   dlg.innerHTML = `<form><h2>${new Date(date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+    ${feast ? `<p class="mut">Festivo: ${feast}</p>` : ''}
     ${recent.length ? `<div class="chips">${recent.map(([label], i) => `<button type="button" data-shift="${i}">${label}</button>`).join('')}</div>` : ''}
     <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button></div>
     ${state.profile.contract === 'parcial' ? `<label>Si es vacaciones: horas de ese día (pon esto antes de pulsar «Vacaciones»)<input type="number" name="vac" inputmode="decimal" min="0" max="12" step="0.01" value="${day?.vacMin ? +(day.vacMin / 60).toFixed(2) : ''}"></label>` : ''}
@@ -541,10 +543,10 @@ function renderPer(message = '') {
     <label>Turnos que no trabajas por vacaciones<input name="vacationShifts" type="number" inputmode="numeric" min="0" max="40" value="${p.vacationShifts ?? 21}"></label>
     <small>Con rotación 6x3 son 21: tres bloques de 6 y 3 sueltos. Sirven para calcular el exceso de jornada.</small>
     <label>Horas de ${month.slice(0, 4)} que no están en el calendario (anteriores, bajas, permisos)<input name="previous" type="number" inputmode="decimal" min="0" max="2000" step="0.01" value="${p.previousHours?.[month.slice(0, 4)] ?? ''}"></label>`)}
-  <details class="card" id="fest" data-fold="p-fest" ${opened.has('p-fest') ? 'open' : ''}><summary>Festivos de otro sitio (por defecto, Málaga)</summary>
+  <details class="card" id="fest" data-fold="p-fest" ${opened.has('p-fest') ? 'open' : ''}><summary>Festivos (por defecto, Málaga)</summary>
     <label>Comunidad<select name="region">${REGIONS.map(([id, l]) => opt(id, l, p.region ?? 'andalucia')).join('')}</select></label>
-    <p class="mut">Festivos locales (los dos de tu municipio). Toca uno para quitarlo.</p>
-    ${local().length ? `<div class="chips">${local().map(d => `<button type="button" data-local="${d}">${new Date(d + 'T12:00:00').toLocaleDateString('es-ES')} ✕</button>`).join('')}</div>` : '<p class="mut">Ninguno.</p>'}
+    <ul class="fiestas">${holidaysOf(month.slice(0, 4), p).map(h => `<li><b>${new Date(h.date + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</b><span>${h.name}</span>${local().includes(h.date) ? `<button type="button" data-local="${h.date}" aria-label="Quitar ${h.name}">✕</button>` : ''}</li>`).join('')}</ul>
+    <p class="mut">Los de ${month.slice(0, 4)}. Los que tienen ✕ son los locales (dos en tu municipio).</p>
     <label>Añadir festivo local<input type="date" name="addLocal"></label>
     ${(p.region ?? 'andalucia') === 'andalucia' ? '<button type="button" id="malaga">Poner los de Málaga capital</button>' : ''}
     <p class="mut">Nacionales y de comunidad de 2026 y 2027 según el BOE. No incluye los propios de cada isla ni del Valle de Arán.</p>
