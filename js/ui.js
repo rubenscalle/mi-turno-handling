@@ -1,7 +1,7 @@
-import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary, turnicidadAllowed } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary } from './calc.js';
 import { readPayslip } from './payslip-pdf.js';
 import { createStore } from './store.js';
-import { search } from './search.js';
+import { search, marks } from './search.js';
 import { rotate, markRange } from './rotation.js';
 import { readRoster, importDays } from './roster-pdf.js';
 import { tarifaFor } from './tarifas.js';
@@ -535,9 +535,8 @@ function renderPer(message = '') {
     ${p.contract === 'parcial' ? `<label>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>` : ''}
     <div class="row"><span>Horas al año<br><small>art. 31 del convenio de Azul Handling</small></span><b>${annualHours(p) === null ? 'Pon tu porcentaje' : `${num(annualHours(p))} h`}</b></div>
     <label>Pagas<select name="pagas">${opt(12, '12 (extras prorrateadas)', p.pagas ?? 12)}${opt(14, '14 (extras en julio y diciembre)', p.pagas ?? 12)}</select></label>`)}
-  ${fold('p-pluses', 'Pluses fijos', FIXED.map(([k, l]) => { const off = k === 'turnicidad' && !turnicidadAllowed(p); return `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] && !off ? 'checked' : ''} ${off ? 'disabled' : ''}> ${l}</label>`; }).join('') +
-    (turnicidadAllowed(p) ? `<label>Turnos distintos al mes, para la turnicidad (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>`
-      : '<small>La turnicidad es solo para fijos a tiempo completo (art. 26.11).</small>'))}
+  ${fold('p-pluses', 'Pluses fijos', FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('') +
+    `<label>Turnos distintos al mes, para la turnicidad (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>`)}
   ${fold('p-vac', 'Vacaciones y horas', `<label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <small>Los del convenio (30). Sirven para calcular el variable de vacaciones que te pagan.</small>
     <label>Turnos que no trabajas por vacaciones<input name="vacationShifts" type="number" inputmode="numeric" min="0" max="40" value="${p.vacationShifts ?? 21}"></label>
@@ -648,15 +647,44 @@ const SOURCES = [
 const sourceList = () => `<p class="mut">Escribe una palabra para buscar en estos documentos. Toca uno para abrirlo entero en el BOE.</p>
   <div class="card">${SOURCES.map(([id, date, url]) => `<a class="doc" href="${url}" target="_blank" rel="noopener"><b>${DOCS[id]}</b><small>${date}</small></a>`).join('')}</div>
   <p class="mut">Textos revisados en la app el 28/12/2026.</p>`;
+// documento elegido en los filtros; '' = todos
+let docFilter = '';
+function marked(text, query) {
+  let out = '', last = 0;
+  for (const [a, b] of marks(text, query)) { out += `${esc(text.slice(last, a))}<mark>${esc(text.slice(a, b))}</mark>`; last = b; }
+  return out + esc(text.slice(last));
+}
+// el trozo alrededor de la primera coincidencia, para saber de qué va sin abrirlo
+function snippet(text, query) {
+  const [hit] = marks(text, query);
+  if (!hit) return '';
+  const from = Math.max(0, hit[0] - 60), to = Math.min(text.length, hit[1] + 90);
+  return `<p class="trozo">${from ? '…' : ''}${marked(text.slice(from, to).replace(/\s+/g, ' '), query)}${to < text.length ? '…' : ''}</p>`;
+}
+const result = q => a => `<details class="card"><summary>${a.art ? `Art. ${a.art} · ` : ''}${esc(a.title)}<br><small>${DOCS[a.doc]}</small>${snippet(a.text, q)}</summary>
+  ${a.flag ? `<div class="warn">${esc(a.flag)}</div>` : ''}<pre>${marked(a.text, q)}</pre></details>`;
 async function renderSearch() {
   const q = $('#q').value;
   try { articles ??= await (await fetch('data/convenios.json')).json(); }
   catch { $('#results').textContent = 'No se han podido cargar los convenios.'; return; }
-  const found = search(articles, q);
-  $('#results').innerHTML = !q.trim() ? sourceList()
-    : found.length ? found.slice(0, 40).map(a => `<details class="card"><summary>${a.art ? `Art. ${a.art} · ` : ''}${esc(a.title)}<br><small>${DOCS[a.doc]}</small></summary>
-      ${a.flag ? `<div class="warn">${esc(a.flag)}</div>` : ''}<pre>${esc(a.text)}</pre></details>`).join('') : '<p>Sin resultados.</p>';
+  if (!q.trim()) { docFilter = ''; $('#results').innerHTML = sourceList(); return; }
+  const { exact, loose } = search(articles, q);
+  const main = exact.length ? exact : loose;
+  if (!main.length) { $('#results').innerHTML = '<p>Sin resultados.</p>'; return; }
+  const count = main.reduce((n, a) => ({ ...n, [a.doc]: (n[a.doc] ?? 0) + 1 }), {});
+  if (!count[docFilter]) docFilter = '';
+  const only = list => list.filter(a => !docFilter || a.doc === docFilter).slice(0, 40).map(result(q)).join('');
+  const chip = (id, label, n) => `<button type="button" data-doc="${id}" class="${docFilter === id ? 'on' : ''}">${label} (${n})</button>`;
+  const several = q.trim().includes(' ');
+  $('#results').innerHTML = `<p class="mut">${exact.length ? `«${esc(q.trim())}» aparece en ${exact.length} ${exact.length === 1 ? 'apartado' : 'apartados'}.` : `No aparece «${esc(q.trim())}» seguido. Estos tienen todas las palabras, pero sueltas.`}</p>
+    <div class="chips">${chip('', 'Todos', main.length)}${SOURCES.filter(([id]) => count[id]).map(([id]) => chip(id, DOCS[id], count[id])).join('')}</div>
+    ${only(main)}
+    ${exact.length && several && loose.length ? `<details><summary>Ver ${loose.length} más con las palabras sueltas</summary>${only(loose)}</details>` : ''}`;
 }
+$('#results').addEventListener('click', e => {
+  const b = e.target.closest('[data-doc]');
+  if (b) { docFilter = b.dataset.doc; renderSearch(); }
+});
 $('#q').addEventListener('input', renderSearch);
 
 const renders = { cal: renderCal, res: renderRes, con: renderSearch, per: renderPer };
@@ -700,9 +728,6 @@ function openStart(error = '') {
     const partial = !!form.elements.kind.value && fromKind(form.elements.kind.value).contract === 'parcial';
     form.elements.jornada.closest('label').hidden = !partial;
     form.elements.jornada.required = partial;
-    const turn = form.elements['fixed.turnicidad'];
-    turn.disabled = !!form.elements.kind.value && !turnicidadAllowed(fromKind(form.elements.kind.value));
-    if (turn.disabled) turn.checked = false;
   };
   part();
   form.onchange = async e => {
