@@ -64,8 +64,11 @@ const ABSENT = ['baja', 'accidente', 'permiso', ...UNPAID];
 export const yearMinutes = (days, year, upTo) =>
   days.filter(d => d.date.startsWith(year) && d.date <= upTo && d.segments?.length && !UNPAID.includes(d.tag)).reduce((a, d) => a + shiftMinutes(d), 0);
 
+export const turnicidadAllowed = p => p.contract !== 'parcial' && !p.temporal;
+
 export function monthSummary(days, month, profile, overrides = {}, rateYear = +month.slice(0, 4)) {
-  const f = profile.fixed ?? {};
+  // bloqueada por decisión del autor mientras la empresa no la pague y haya reclamaciones (sentencia 16/2026)
+  const f = { ...profile.fixed, ...(!turnicidadAllowed(profile) && { turnicidad: false }) };
   if (f.turnicidad && f.irregular) throw new Error('Turnicidad y jornada irregular no se cobran a la vez (art. 26.10).');
   if (f.turnicidad && f.ftp) throw new Error('Turnicidad y plus FTP no se cobran a la vez (art. 26.11).');
   const { tarifa: t, year, fallback } = tarifaFor(rateYear, overrides);
@@ -108,7 +111,7 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
     if (f.turnicidad) {
       const shifts = profile.shiftCount ?? new Set(list.map(d => d.segments.map(s => s.start + '-' + s.end).join('+'))).size;
       if (shifts >= 2) add('turnicidad', `Turnicidad (${shifts} turnos)`, 1, 'mes', cents(t.turnos[Math.min(shifts, 5)]), 'art. 26.11',
-        profile.contract === 'parcial' || profile.temporal ? 'La sentencia 16/2026 quitó «fijo a tiempo completo» del art. 26.11. Comprueba en tu nómina que te la pagan' : undefined);
+        undefined);
     }
     for (const [key, label, article] of [['supervision', 'Supervisión', 'art. 26.12'], ['jefatura', 'Agente jefe / jefatura', 'art. 26.12'], ['ftp', 'Plus FTP', 'art. 26.13'], ['irregular', 'Jornada irregular', 'art. 26.10']]) {
       // las nóminas pagan la supervisión en proporción a los días de salario base (30 = mes completo); jefatura, por ser del mismo artículo

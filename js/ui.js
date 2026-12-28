@@ -1,4 +1,4 @@
-import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary } from './calc.js';
+import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary, turnicidadAllowed } from './calc.js';
 import { readPayslip } from './payslip-pdf.js';
 import { createStore } from './store.js';
 import { search, marks } from './search.js';
@@ -535,8 +535,9 @@ function renderPer(message = '') {
     ${p.contract === 'parcial' ? `<label>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>` : ''}
     <div class="row"><span>Horas al año<br><small>art. 31 del convenio de Azul Handling</small></span><b>${annualHours(p) === null ? 'Pon tu porcentaje' : `${num(annualHours(p))} h`}</b></div>
     <label>Pagas<select name="pagas">${opt(12, '12 (extras prorrateadas)', p.pagas ?? 12)}${opt(14, '14 (extras en julio y diciembre)', p.pagas ?? 12)}</select></label>`)}
-  ${fold('p-pluses', 'Pluses fijos', FIXED.map(([k, l]) => `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] ? 'checked' : ''}> ${l}</label>`).join('') +
-    `<label>Turnos distintos al mes, para la turnicidad (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>`)}
+  ${fold('p-pluses', 'Pluses fijos', FIXED.map(([k, l]) => { const off = k === 'turnicidad' && !turnicidadAllowed(p); return `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] && !off ? 'checked' : ''} ${off ? 'disabled' : ''}> ${l}</label>`; }).join('') +
+    (turnicidadAllowed(p) ? `<label>Turnos distintos al mes, para la turnicidad (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>`
+      : '<small>La empresa solo paga la turnicidad a fijos a tiempo completo. La sentencia 16/2026 anuló ese límite: consulta a tu representante.</small>'))}
   ${fold('p-vac', 'Vacaciones y horas', `<label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <small>Los del convenio (30). Sirven para calcular el variable de vacaciones que te pagan.</small>
     <label>Turnos que no trabajas por vacaciones<input name="vacationShifts" type="number" inputmode="numeric" min="0" max="40" value="${p.vacationShifts ?? 21}"></label>
@@ -728,6 +729,9 @@ function openStart(error = '') {
     const partial = !!form.elements.kind.value && fromKind(form.elements.kind.value).contract === 'parcial';
     form.elements.jornada.closest('label').hidden = !partial;
     form.elements.jornada.required = partial;
+    const turn = form.elements['fixed.turnicidad'];
+    turn.disabled = !!form.elements.kind.value && !turnicidadAllowed(fromKind(form.elements.kind.value));
+    if (turn.disabled) turn.checked = false;
   };
   part();
   form.onchange = async e => {
