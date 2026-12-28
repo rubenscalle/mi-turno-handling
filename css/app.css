@@ -52,3 +52,14 @@ header{align-items:center}header h1{margin-right:auto}#theme,#refresh{min-width:
 .mark{display:block;text-align:center;font-size:10px;font-weight:700;line-height:1.2}
 .grid button.today .mark{color:var(--card)}
 @media (prefers-color-scheme:dark){.grid button.fest>b{color:#ff7a72}.grid button.today.fest>b{color:#b3261e}}
+/* variante B: el calendario solo, sin cajas */
+header{padding-bottom:4px}h1{font-size:16px}header small{font-size:11px}
+#tab-cal .bar{margin-bottom:2px}#tab-cal .bar h2{order:-1;margin:0 auto 0 4px;font-size:26px;text-transform:capitalize}
+#tab-cal [data-m]{border:0;background:none;font-size:26px}
+.glance{display:flex;justify-content:space-between;gap:8px;padding:0 4px 8px;font-size:14px;color:var(--mut)}.glance b{color:var(--fg)}
+.grid{border:0;padding:4px 0}
+.grid button{border-top:0;min-height:72px}
+.grid .pill.libre i:first-child{background:color-mix(in srgb,var(--c) 14%,var(--card));color:color-mix(in srgb,var(--c) 55%,var(--fg));border-radius:6px;font-weight:600}
+.grid .pill.libre i:last-child{display:none}
+.fab{position:fixed;right:16px;bottom:calc(72px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;background:var(--fg);color:var(--bg);border:0;font-size:28px;line-height:1;padding:0}
+#tab-cal{padding-bottom:64px}.copy{display:none}#tab-per:not([hidden])~.copy{display:block}

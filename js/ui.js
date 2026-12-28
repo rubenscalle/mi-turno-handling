@@ -143,6 +143,26 @@ function colourPicker() {
     '<button type="button" class="wide" data-uncolour>Volver a los colores de la app</button>';
 }
 
+const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${opened.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
+const keepOpen = () => { for (const d of document.querySelectorAll('details[data-fold]')) d.ontoggle = () => d.open ? opened.add(d.dataset.fold) : opened.delete(d.dataset.fold); };
+// lo que antes iba debajo del calendario: cifras a Resumen; colores y leyenda a Perfil
+const monthFolds = () => fold('mes', `Resumen del mes <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${freeDays()}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`) +
+  fold('anio', `Horas de ${month.slice(0, 4)}`, yearCard());
+const lookFolds = () => fold('colores', 'Colores de los turnos', colourPicker()) +
+  fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${SHORT[k] ? `${SHORT[k]} · ` : ''}${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio arriba, en Perfil).</p>`);
+// una línea con el próximo turno y las horas del mes
+function glance() {
+  const next = Object.values(state.days).filter(d => d.date >= today && d.segments.length).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const when = !next ? '' : next.date === today ? 'Hoy' : new Date(next.date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' });
+  return `<div class="glance"><span>${next ? `${when} · <b>${next.segments.map(s => `${s.start} a ${s.end}`).join(', ')}</b>` : 'Sin próximos turnos'}</span><span>${num(monthTotal())} h</span></div>`;
+}
+function openAdd() {
+  const dlg = $('#editor');
+  dlg.innerHTML = '<h2>Cargar turnos</h2><button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button><button class="wide" data-a="close">Cerrar</button>';
+  dlg.onclick = e => { if (e.target.dataset?.a === 'close') dlg.close(); };
+  dlg.showModal();
+}
+
 function renderCal() {
   const [y, m] = month.split('-').map(Number);
   const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
@@ -162,14 +182,8 @@ function renderCal() {
       : (day?.segments ?? []).map(s => pill(day.tag ?? band(s.start), hour(s.start), hour(s.end), day.tag ? undefined : state.profile.colors?.[`${s.start}-${s.end}`])).join('') + (day?.tag && day.segments.length ? `<small class="mark">${SHORT[day.tag]}</small>` : '');
     cells += `<button data-date="${date}" class="${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${content}</button>`;
   }
-  const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${opened.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
-  $('#tab-cal').innerHTML = monthBar() + backupCard() + (notice ? `<div class="warn">${esc(notice)}</div>` : '') + `<div class="card grid">${cells}</div>` +
-    fold('mes', `Resumen del mes <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${freeDays()}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`) +
-    fold('anio', `Horas de ${month.slice(0, 4)}`, yearCard()) +
-    fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button>') +
-    fold('colores', 'Colores de los turnos', colourPicker()) +
-    fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${SHORT[k] ? `${SHORT[k]} · ` : ''}${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
-  for (const d of document.querySelectorAll('#tab-cal details[data-fold]')) d.ontoggle = () => d.open ? opened.add(d.dataset.fold) : opened.delete(d.dataset.fold);
+  $('#tab-cal').innerHTML = monthBar() + backupCard() + (notice ? `<div class="warn">${esc(notice)}</div>` : '') + glance() + `<div class="card grid">${cells}</div>
+    <button type="button" class="fab" data-add aria-label="Cargar turnos">+</button>`;
   notice = '';
 }
 
@@ -373,7 +387,8 @@ function renderRes() {
       <p class="mut">No se calcula la prestación por baja que se cobra a partir del 4º día.</p></div>`;
   }
   try { body = payslipCard() + compareCard() + body + yearSummaryCard(); } catch { /* el aviso ya sale arriba */ }
-  $('#tab-res').innerHTML = monthBar() + body;
+  $('#tab-res').innerHTML = monthBar() + monthFolds() + body;
+  keepOpen();
 }
 
 function openDay(date) {
@@ -504,7 +519,8 @@ function renderPer(message = '') {
   <details class="card"><summary>Importes de ${year} (cambia los que no coincidan)</summary>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11).</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
   <div class="card"><h2>Copia de seguridad</h2><p class="mut">Tus datos solo están en este móvil. Instala la app en la pantalla de inicio y guarda una copia de vez en cuando.</p>
-    <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import"${native ? '' : ' accept=".json,application/json"'}></label></div>`;
+    <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import"${native ? '' : ' accept=".json,application/json"'}></label></div>` + lookFolds();
+  keepOpen();
 }
 
 $('#tab-per').addEventListener('change', async e => {
@@ -514,6 +530,7 @@ $('#tab-per').addEventListener('change', async e => {
     catch (err) { renderPer(err.message); }
     return;
   }
+  if (!el.name) return; // los colores se tratan aparte
   if (el.name === 'region') {
     // los locales de Málaga no tienen sentido fuera de Andalucía
     if (el.value !== 'andalucia' && local().join() === MALAGA.join()) state.profile.local = [];
@@ -600,11 +617,12 @@ $('#q').addEventListener('input', renderSearch);
 const renders = { cal: renderCal, res: renderRes, con: renderSearch, per: renderPer };
 let tab = 'cal';
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-date],[data-m],[data-rot],[data-imp],[data-backup]');
+  const t = e.target.closest('[data-tab],[data-date],[data-m],[data-rot],[data-imp],[data-backup],[data-add]');
   if (!t) return;
   if (t.dataset.date) return openDay(t.dataset.date);
   if ('rot' in t.dataset) return openRotation();
   if ('imp' in t.dataset) return openImport();
+  if ('add' in t.dataset) return openAdd();
   if ('backup' in t.dataset) return backupNow().then(msg => { notice = msg ?? ''; renderCal(); });
   if (t.dataset.m) { month = shift(month, +t.dataset.m); return renders[tab](); }
   tab = t.dataset.tab;
@@ -671,24 +689,23 @@ $('#refresh').addEventListener('click', async () => {
   location.reload();
 });
 
-$('#tab-cal').addEventListener('change', e => {
-  const { cycle, colour: key } = e.target.dataset;
-  if (cycle) {
-    const own = (state.profile.cycle ??= {})[month.slice(0, 4)] ??= {};
-    if (cycle === 'rot') { own.rot = e.target.value; delete own.pos; }
-    else if (e.target.value === '') delete own.pos;
-    else own.pos = +e.target.value;
-    persist(); renderCal();
-    return;
-  }
-  if (!key) return;
-  (state.profile.colors ??= {})[key] = e.target.value;
-  persist(); renderCal();
-});
-$('#tab-cal').addEventListener('click', e => {
-  if (!('uncolour' in e.target.dataset)) return;
-  delete state.profile.colors; persist(); renderCal();
-});
+for (const id of ['#tab-res', '#tab-per']) {
+  $(id).addEventListener('change', e => {
+    const { cycle, colour: key } = e.target.dataset;
+    if (cycle) {
+      const own = (state.profile.cycle ??= {})[month.slice(0, 4)] ??= {};
+      if (cycle === 'rot') { own.rot = e.target.value; delete own.pos; }
+      else if (e.target.value === '') delete own.pos;
+      else own.pos = +e.target.value;
+    } else if (key) (state.profile.colors ??= {})[key] = e.target.value;
+    else return;
+    persist(); renders[tab]();
+  });
+  $(id).addEventListener('click', e => {
+    if (!('uncolour' in e.target.dataset)) return;
+    delete state.profile.colors; persist(); renders[tab]();
+  });
+}
 
 // el botón de la cabecera cambia al modo contrario del que se está viendo; "Automático" se recupera en Perfil
 $('#theme').onclick = () => {
