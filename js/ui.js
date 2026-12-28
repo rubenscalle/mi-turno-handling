@@ -1,4 +1,5 @@
 import { monthSummary, validateDay, annualHours, yearMinutes, vacationPay, vacationMinutes, rotationYear, detectRotation, CYCLES, NEXT_MONTH, prenomina, comparePayslip, yearSummary } from './calc.js';
+import { readPayslip } from './payslip-pdf.js';
 import { createStore } from './store.js';
 import { search } from './search.js';
 import { rotate, markRange } from './rotation.js';
@@ -146,7 +147,6 @@ const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${ope
 const keepOpen = () => { for (const d of document.querySelectorAll('details[data-fold]')) d.ontoggle = () => d.open ? opened.add(d.dataset.fold) : opened.delete(d.dataset.fold); };
 // debajo del calendario quedan el total del mes, la carga de turnos y la leyenda; las horas del año van en Resumen y el color se elige al tocar un día
 const monthFold = () => fold('mes', `Total de horas <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${freeDays()}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`);
-const yearFold = () => fold('anio', `Horas de ${month.slice(0, 4)}`, yearCard());
 const loadFold = () => fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button><button class="wide" data-rot>Rellenar con una rotación</button>');
 const legendFold = () => fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${SHORT[k] ? `${SHORT[k]} · ` : ''}${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
 // una línea con el próximo turno y las horas del mes
@@ -286,47 +286,60 @@ function openRotation() {
   dlg.showModal();
 }
 
-function payslipCard() {
-  let s;
-  try { s = prenomina(allDays(), month, state.profile, state.overrides); }
-  catch (e) { return `<div class="warn">${esc(e.message)}</div>`; }
-  const row = (label, amount) => `<div class="row"><span>${label}</span><b>${euro(amount)}</b></div>`;
-  return `<div class="card"><h2>Prenómina de ${monthName(month)}</h2>
-    ${state.profile.contract === 'parcial' ? `<label>Jornada de ${monthName(month)} (%, la de tu nómina)<input id="jornadames" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${s.jornada}"></label>
-    <small>${s.origin.source === 'calendario' ? `Calculada con ${num(s.origin.hours)} h del calendario sobre 155,63. Si tu nómina trae otra, escríbela.` : s.origin.source === 'mano' ? 'Escrita a mano. Borra la casilla para volver al cálculo automático.' : 'No hay turnos este mes: se usa la del contrato.'}</small>
-    ${s.origin.missing ? `<div class="warn">Hay ${s.origin.missing} ${s.origin.missing === 1 ? 'día' : 'días'} de vacaciones sin horas: tócalos en el calendario y ponlas.</div>` : ''}` : ''}
-    <p class="mut">Las variables y la turnicidad de esta prenómina son las de <b>${monthName(shift(month, -1))}</b>. El salario y los demás fijos, de ${monthName(month)}.</p>
-    <small>Devengos</small>
-    ${s.devengos.map(l => row(`${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}`, l.amount)).join('')}
+const row = (label, value) => `<div class="row"><span>${label}</span><b>${value}</b></div>`;
+function payslipDetail(s) {
+  const money = (label, amount) => row(label, euro(amount));
+  return `<small>Devengos</small>
+    ${s.devengos.map(l => money(`${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}`, l.amount)).join('')}
     <div class="row sum"><b>Total devengado</b><b>${euro(s.gross)}</b></div>
     <small>Deducciones</small>
-    ${s.deducciones.map(l => row(`${l.label} <small>(${num(l.rate)} %)</small>`, l.amount)).join('')}
+    ${s.deducciones.map(l => money(`${l.label} <small>(${num(l.rate)} %)</small>`, l.amount)).join('')}
     <div class="row sum"><b>Total a deducir</b><b>${euro(s.deducted)}</b></div>
-    <div class="row sum"><b>${!s.irpf ? 'Neto sin IRPF' : 'Líquido a percibir'}</b><span class="total">${euro(s.net)}</span></div>
-    <label>IRPF de ${monthName(month)} (%, opcional)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${s.irpf ?? ''}"></label>
-    ${!s.irpf ? '<small>Sin IRPF: solo se restan las cotizaciones.</small>' : state.profile.irpfMonth?.[month] === undefined ? '<small>Arrastrado de antes: cámbialo si tu nómina de este mes trae otro.</small>' : ''}
-    ${s.year === 2026 && state.profile.group !== 'aux' ? '<div class="warn">Salario base y horas extra, complementarias y perentorias de 2026 de tu grupo estimados a partir de 2025: sin confirmar con una tabla.</div>' : ''}
-    <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses por horario y turnicidad de ${monthName(shift(month, -1))}. No calcula bajas, anticipos ni atrasos. Orientativo.</p></div>${s.extraPay ? `<div class="card"><h2>${s.extraPay.label}</h2><small>Recibo aparte de la nómina</small>
-    ${row('Bruto', s.extraPay.gross)}${s.irpf ? row(`IRPF <small>(${num(s.irpf)} %)</small>`, s.extraPay.irpf) : ''}
-    <div class="row sum"><b>Líquido</b><b>${euro(s.extraPay.net)}</b></div>
-    <p class="mut">Supone el semestre completo${state.profile.contract === 'parcial' ? ': cada mes cuenta con su jornada (escrita, calculada con el calendario o la del contrato)' : ''}. No está sumada en la nómina de arriba.</p></div>` : ''}`;
+    ${s.extraPay ? `<b>${s.extraPay.label}</b><small> (recibo aparte)</small>${money('Bruto', s.extraPay.gross)}${s.irpf ? money(`IRPF <small>(${num(s.irpf)} %)</small>`, s.extraPay.irpf) : ''}${money('Líquido', s.extraPay.net)}` : ''}
+    <p class="mut">${s.pagas} pagas. Base de cotización: ${euro(s.base)}. Pluses y turnicidad de ${monthName(shift(month, -1))}; fijos de ${monthName(month)}. No calcula bajas, anticipos ni atrasos. Orientativo.</p>`;
 }
-const diffText = r => r.diff === null ? '' : r.diff === 0 ? 'Coincide' : `${r.diff > 0 ? 'La nómina trae' : 'En la nómina faltan'} ${euro(Math.abs(r.diff))}${r.diff > 0 ? ' más' : ''}`;
-function comparison() {
-  return comparePayslip(prenomina(allDays(), month, state.profile, state.overrides), state.profile.real?.[month]);
+function settingsFields(s) {
+  // se cobra en enero, abril, julio y octubre; el dato se guarda en el mes que cierra el trimestre
+  const quarter = { '01': 4, '04': 1, '07': 2, '10': 3 }[month.slice(5)];
+  const current = state.profile.productivity?.[shift(month, -1)] ?? 100;
+  return `${s && state.profile.contract === 'parcial' ? `<label>Jornada de ${monthName(month)} (%, la de tu nómina)<input id="jornadames" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${s.jornada}"></label>
+    <small>${s.origin.source === 'calendario' ? `Calculada con ${num(s.origin.hours)} h del calendario sobre 155,63.` : s.origin.source === 'mano' ? 'Escrita a mano. Borra la casilla para volver al cálculo.' : 'No hay turnos este mes: se usa la del contrato.'}</small>
+    ${s.origin.missing ? `<div class="warn">Hay ${s.origin.missing} días de vacaciones sin horas: tócalos en el calendario y ponlas.</div>` : ''}` : ''}
+    <label>IRPF (%, opcional)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" value="${s?.irpf ?? ''}"></label>
+    ${quarter ? `<label>Productividad del ${quarter}º trimestre (art. 26.14)<select id="prod">${[[100, 'Completa (100 %)'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [0, 'No la cobro']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+    <label>Días de salario base en la nómina (30 si es completo)<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label>
+    <label>Base por incapacidad temporal (solo con baja)<input id="itbase" type="number" inputmode="decimal" min="0" step="0.01" value="${state.profile.itBase?.[month] ?? ''}"></label>`;
 }
-function compareCard() {
+
+// lo que no se ha podido emparejar en la última lectura; no se guarda
+let unread = {};
+function compareBody() {
+  const picker = '<label>PDF de tu nómina<input type="file" id="nomina" accept="application/pdf,.pdf"></label><small>Se lee en este móvil y no se envía a ningún sitio. Solo se guardan los importes.</small>';
+  const real = state.profile.real?.[month];
+  if (!real) return picker;
   let c;
-  try { c = comparison(); } catch { return ''; }
-  const field = r => `<label>${esc(r.label)} <small>(la app: ${euro(r.app)})</small><input type="number" step="0.01" inputmode="decimal" data-real="${r.id}" value="${r.real ?? ''}"><small data-diff="${r.id}">${diffText(r)}</small></label>`;
-  const filled = state.profile.real?.[month];
-  return `<details class="card" id="compare"><summary>Comparar con mi nómina real</summary>
-    <p class="mut">Copia los importes de tu nómina de ${monthName(month)}. Las casillas vacías no se comparan. Las deducciones, sin signo menos. Se guarda solo en este móvil.</p>
-    ${field(c.net)}
-    <small>Devengos</small>${c.devengos.map(field).join('')}
-    <details ${c.missing.some(r => r.real !== null) ? 'open' : ''}><summary>Conceptos que la app no ha calculado</summary>${c.missing.map(field).join('')}</details>
-    <small>Deducciones</small>${c.deducciones.map(field).join('')}
-    ${filled ? '<button type="button" class="wide" data-clear>Borrar lo apuntado este mes</button>' : ''}</details>`;
+  try { c = comparePayslip(prenomina(allDays(), month, state.profile, state.overrides), real); } catch { return picker; }
+  // un concepto que no viene en la nómina cuenta como 0
+  const all = [...c.devengos, ...c.missing.filter(r => r.real !== null), ...c.deducciones, c.net].map(r => ({ ...r, diff: (Math.round((r.real ?? 0) * 100) - Math.round(r.app * 100)) / 100 }));
+  const wrong = all.filter(r => r.diff);
+  const extra = unread[month] ?? [];
+  return `${picker}<p><b>${wrong.length ? `No cuadran ${wrong.length} de ${all.length}` : `Cuadran los ${all.length} importes`}</b></p>
+    ${wrong.map(r => `<div class="row sum"><span>${esc(r.id === 'liquido' ? 'Líquido a percibir' : r.label)}<br><small>app ${euro(r.app)} · nómina ${euro(r.real ?? 0)}</small></span><b>${r.diff > 0 ? '+' : ''}${euro(r.diff)}</b></div>`).join('')}
+    ${extra.length ? `<div class="warn">Conceptos de la nómina que la app no conoce: ${extra.map(x => `${esc(x.label)} (${euro(x.amount)})`).join(', ')}.</div>` : ''}
+    <button type="button" class="wide" data-clear>Borrar la comparación</button>`;
+}
+async function loadPayslip(file) {
+  try {
+    const found = await readPayslip(await file.arrayBuffer());
+    month = found.month;
+    (state.profile.real ??= {})[month] = found.amounts;
+    unread[month] = found.unknown;
+    if (found.irpfRate !== null) (state.profile.irpfMonth ??= {})[month] = found.irpfRate;
+    persist(); opened.add('comparar'); renderRes();
+  } catch (err) {
+    opened.add('comparar'); renderRes();
+    $('[data-fold=comparar]').insertAdjacentHTML('beforeend', `<div class="warn">${esc(err.message)}</div>`);
+  }
 }
 
 function yearSummaryCard() {
@@ -348,38 +361,34 @@ function generated(lines) {
   const name = m => new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long' });
   return [[shift(month, 1), lines.filter(l => NEXT_MONTH.includes(l.id))], [month, lines.filter(l => !NEXT_MONTH.includes(l.id))]]
     .filter(([, list]) => list.length)
-    .map(([paid, list]) => `<div class="card row hero"><span>Generado en ${name(month)}<br><b>Se cobra en ${name(paid)}</b><br><small>bruto</small></span><span class="total">${euro(list.reduce((a, l) => a + Math.round(l.amount * 100), 0) / 100)}</span></div>` +
-      list.map(l => `<div class="card"><div class="row"><b>${esc(l.label)}</b><b>${euro(l.amount)}</b></div>
-        <small>${num(l.qty)} ${plural(l.unit, l.qty)} · ${esc(l.article)} · se cobra en ${name(paid)}</small>${l.note ? `<div class="warn">${esc(l.note)}</div>` : ''}</div>`).join(''))
+    .map(([paid, list]) => `<p class="mut">Generado en ${name(month)}, se cobra en ${name(paid)}</p>` +
+      list.map(l => row(`${esc(l.label)} <small>${num(l.qty)} ${plural(l.unit, l.qty)}</small>`, euro(l.amount)) + (l.note ? `<div class="warn">${esc(l.note)}</div>` : '')).join('') +
+      `<div class="row sum"><b>Total bruto</b><b>${euro(list.reduce((a, l) => a + Math.round(l.amount * 100), 0) / 100)}</b></div>`)
     .join('');
 }
 
 function renderRes() {
-  let body;
+  let pay = null, lines = [], error = '', vacation = '';
+  try {
+    pay = prenomina(allDays(), month, state.profile, state.overrides);
+  } catch (e) { error = e.message; }
   try {
     const s = monthSummary(allDays(), month, state.profile, state.overrides);
-    body = (s.fallback ? `<div class="warn">No hay tarifas de ${month.slice(0, 4)}: se usan las de ${s.tarifaYear}. Comprueba los importes en Perfil.</div>` : '') +
-      (s.lines.length ? `<div class="card row"><span>Horas del mes</span><b>${worked(s)}</b></div>` + generated(s.lines)
-        : '<p>No hay turnos apuntados este mes.</p>') +
-      '<p class="mut">Los variables se cobran en la nómina del mes siguiente (art. 28); la turnicidad, también; supervisión y otros fijos, en la del propio mes. Orientativo.</p>';
+    lines = s.lines;
+    if (s.fallback) error ||= `No hay tarifas de ${month.slice(0, 4)}: se usan las de ${s.tarifaYear}.`;
     const v = vacationPay(allDays(), month.slice(0, 4), state.profile, state.overrides);
-    if (v.base) body += `<div class="card"><div class="row"><b>Variable en vacaciones ${month.slice(0, 4)}</b><b>${euro(v.total)}</b></div>
-      <small>${v.days} días naturales × ${euro(v.perDay)} · art. 37 (cambia los días en Perfil)</small>
-      <div class="warn">Estimación: pluses por horario del año apuntados (${euro(v.base)}) entre 11 meses y entre 30. Se cobra en la nómina de marzo de ${+month.slice(0, 4) + 1} y no está en el total de arriba.</div></div>`;
-  } catch (e) { body = `<div class="warn">${esc(e.message)}</div>`; }
-  // se cobra en enero, abril, julio y octubre; el dato se guarda en el mes que cierra el trimestre
-  const quarter = { '01': 4, '04': 1, '07': 2, '10': 3 }[month.slice(5)];
-  if (quarter) {
-    const current = state.profile.productivity?.[shift(month, -1)] ?? 100;
-    body += `<div class="card"><label>Productividad del ${quarter}º trimestre que se cobra este mes (art. 26.14)<select id="prod">${[[100, 'Completa (100 %)'], [70, 'Solo objetivos personales (70 %)'], [30, 'Solo objetivos del aeropuerto (30 %)'], [0, 'No la cobro']].map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
-  }
-  {
-    body += `<div class="card"><label>Días de salario base de este mes en la nómina (30 si es completo; con baja, menos)<input id="base" type="number" inputmode="numeric" min="0" max="30" step="1" value="${state.profile.baseDays?.[month] ?? 30}"></label>
-      <label>Base por incapacidad temporal (solo con baja; está al pie de la nómina)<input id="itbase" type="number" inputmode="decimal" min="0" step="0.01" value="${state.profile.itBase?.[month] ?? ''}"></label>
-      <p class="mut">No se calcula la prestación por baja que se cobra a partir del 4º día.</p></div>`;
-  }
-  try { body = payslipCard() + compareCard() + body + yearSummaryCard(); } catch { /* el aviso ya sale arriba */ }
-  $('#tab-res').innerHTML = monthBar() + yearFold() + body;
+    if (v.base) vacation = `${row(`Variable en vacaciones ${month.slice(0, 4)}`, euro(v.total))}<small>${v.days} días × ${euro(v.perDay)}, art. 37. Estimación; se cobra en marzo de ${+month.slice(0, 4) + 1}.</small>`;
+  } catch (e) { error ||= e.message; }
+  const next = lines.filter(l => NEXT_MONTH.includes(l.id)).reduce((a, l) => a + Math.round(l.amount * 100), 0) / 100;
+  const nextName = new Date(shift(month, 1) + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long' });
+  $('#tab-res').innerHTML = monthBar() + (error ? `<div class="warn">${esc(error)}</div>` : '') +
+    (pay ? `<div class="card hero"><div class="row"><span>${pay.irpf ? 'Vas a cobrar' : 'Neto sin IRPF'}<br><small>nómina de ${monthName(month)}</small></span><span class="total">${euro(pay.net)}</span></div>
+      ${next ? `<small>Lo que generas este mes: ${euro(next)} brutos, en ${nextName}.</small>` : ''}</div>` +
+      fold('nomina', 'Nómina', payslipDetail(pay)) : '') +
+    fold('pluses', 'Pluses', lines.length ? generated(lines) : '<p>No hay turnos apuntados este mes.</p>') +
+    fold('ajustes', 'Ajustes del mes', settingsFields(pay)) +
+    fold('comparar', 'Comparar con mi nómina', compareBody()) +
+    fold('anio', `Año ${month.slice(0, 4)}`, yearCard() + (vacation ? `<hr>${vacation}` : '') + yearSummaryCard());
   keepOpen();
 }
 
@@ -582,22 +591,12 @@ $('#tab-per').addEventListener('click', e => {
 
 $('#tab-res').addEventListener('click', e => {
   if (!('clear' in e.target.dataset)) return;
-  delete state.profile.real[month]; persist(); renderRes(); $('#compare').open = true;
+  delete state.profile.real[month]; persist(); renderRes();
 });
 
 $('#tab-res').addEventListener('change', e => {
   const { id, value } = e.target;
-  const concept = e.target.dataset.real;
-  if (concept) {
-    const mine = (state.profile.real ??= {})[month] ??= {};
-    if (value === '') delete mine[concept]; else mine[concept] = +value;
-    persist();
-    // solo se actualizan los avisos: repintar cerraría el desplegable y el teclado
-    const c = comparison();
-    const r = [c.net, ...c.devengos, ...c.missing, ...c.deducciones].find(x => x.id === concept);
-    $(`[data-diff="${concept}"]`).textContent = diffText(r);
-    return;
-  }
+  if (id === 'nomina') { if (e.target.files[0]) loadPayslip(e.target.files[0]); return; }
   if (id === 'prod') (state.profile.productivity ??= {})[shift(month, -1)] = +value;
   else if (id === 'base') (state.profile.baseDays ??= {})[month] = value === '' ? 30 : Math.min(30, Math.max(0, +value));
   else if (id === 'irpf') {
