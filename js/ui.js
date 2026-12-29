@@ -442,7 +442,7 @@ function generated(lines) {
     .join('');
 }
 
-// cabecera de cada caja de Calendario y Resumen: icono, título, aclaración y el dato que importa sin abrirla
+// cabecera de cada caja: icono, título, aclaración y el dato que importa sin abrirla
 const ICONS = {
   nomina: 'M5 3h14v18l-2.5-1.5L14 21l-2-1.5L10 21l-2.5-1.5L5 21zM8.5 8h7M8.5 12h7',
   pluses: 'M12 5v14M5 12h14M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
@@ -453,6 +453,12 @@ const ICONS = {
   mes: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2',
   cargar: 'M12 15V4M8 8l4-4 4 4M5 14v6h14v-6',
   leyenda: 'M4 5h7l9 9-6 6-9-9zM8 9h.01',
+  puesto: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM4 21c0-4 4-6 8-6s8 2 8 6',
+  fest: 'M6 21V4h12l-3 4 3 4H6',
+  importes: 'M18 6a7 7 0 1 0 0 12M4 10h10M4 14h9',
+  compartir: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 17v3h-3',
+  tema: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 3v18',
+  copia: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4',
 };
 const head = (id, title, sub = '', value = '') =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[id]}"/></svg><span class="tit">${title}${sub && `<small>${sub}</small>`}</span><span class="dato" data-dato="${id}">${value}</span>`;
@@ -620,22 +626,22 @@ function renderPer(message = '') {
   const { tarifa, year } = tarifaFor(+month.slice(0, 4), state.overrides);
   const opt = (value, label, current) => `<option value="${value}" ${String(current) === String(value) ? 'selected' : ''}>${label}</option>`;
   $('#tab-per').innerHTML = `${message ? `<div class="warn">${esc(message)}</div>` : ''}
-  ${fold('p-puesto', `Tu puesto <span>Nivel ${['Entrada', 2, 3, 4, 5, 6, 7][p.level]}</span>`, `
+  ${fold('p-puesto', head('puesto', 'Tu puesto', 'grupo, nivel y contrato', `Nivel ${['Entrada', 2, 3, 4, 5, 6, 7][p.level]}`), `
     <label>Grupo<select name="group">${opt('aux', 'Servicios auxiliares', p.group)}${opt('admin', 'Administrativos', p.group)}${opt('tec', 'Técnicos gestores', p.group)}</select></label>
     <label>Nivel<select name="level">${['Entrada', 2, 3, 4, 5, 6, 7].map((n, i) => opt(i, n, p.level)).join('')}</select></label>
     <label>Tu contrato<select name="kind">${KINDS.map(([v, l]) => opt(v, l, kindOf(p))).join('')}</select></label>
     ${p.contract === 'parcial' ? `<label>Porcentaje de jornada (%)<input name="jornada" type="number" inputmode="decimal" min="1" max="100" step="0.01" value="${p.jornada ?? ''}"></label>` : ''}
     <div class="row"><span>Horas al año<br><small>art. 31 del convenio de Azul Handling</small></span><b>${annualHours(p) === null ? 'Pon tu porcentaje' : `${num(annualHours(p))} h`}</b></div>
     <label>Pagas<select name="pagas">${opt(12, '12 (extras prorrateadas)', p.pagas ?? 12)}${opt(14, '14 (extras en julio y diciembre)', p.pagas ?? 12)}</select></label>`)}
-  ${fold('p-pluses', 'Pluses fijos', FIXED.map(([k, l]) => { const off = k === 'turnicidad' && !turnicidadAllowed(p); return `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] && !off ? 'checked' : ''} ${off ? 'disabled' : ''}> ${l}</label>`; }).join('') +
+  ${fold('p-pluses', head('pluses', 'Pluses fijos', 'los que cobras cada mes', FIXED.filter(([k]) => p.fixed[k] && (k !== 'turnicidad' || turnicidadAllowed(p))).length || ''), FIXED.map(([k, l]) => { const off = k === 'turnicidad' && !turnicidadAllowed(p); return `<label><input type="checkbox" name="fixed.${k}" ${p.fixed[k] && !off ? 'checked' : ''} ${off ? 'disabled' : ''}> ${l}</label>`; }).join('') +
     (turnicidadAllowed(p) ? `<label>Turnos distintos al mes, para la turnicidad (vacío: los cuento yo)<input name="shiftCount" type="number" min="0" max="20" value="${p.shiftCount ?? ''}"></label>`
       : '<small>La empresa solo paga la turnicidad a fijos a tiempo completo. La sentencia 16/2026 anuló ese límite: consulta a tu representante.</small>'))}
-  ${fold('p-vac', 'Vacaciones y horas', `<label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
+  ${fold('p-vac', head('anio', 'Vacaciones y horas', 'días y horas del año', `${p.vacationDays ?? 30} días`), `<label>Días naturales de vacaciones al año<input name="vacationDays" type="number" inputmode="numeric" min="0" max="60" value="${p.vacationDays ?? 30}"></label>
     <small>Los del convenio (30). Sirven para calcular el variable de vacaciones que te pagan.</small>
     <label>Turnos que no trabajas por vacaciones<input name="vacationShifts" type="number" inputmode="numeric" min="0" max="40" value="${p.vacationShifts ?? 21}"></label>
     <small>Con rotación 6x3 son 21: tres bloques de 6 y 3 sueltos. Sirven para calcular el exceso de jornada.</small>
     <label>Horas de ${month.slice(0, 4)} que no están en el calendario (anteriores, bajas, permisos)<input name="previous" type="number" inputmode="decimal" min="0" max="2000" step="0.01" value="${p.previousHours?.[month.slice(0, 4)] ?? ''}"></label>`)}
-  <details class="card" id="fest" data-fold="p-fest" ${opened.has('p-fest') ? 'open' : ''}><summary>Festivos <span>${airportOf(p) || 'a mano'}</span></summary>
+  <details class="card" id="fest" data-fold="p-fest" ${opened.has('p-fest') ? 'open' : ''}><summary>${head('fest', 'Festivos', 'según tu aeropuerto', airportOf(p) || 'a mano')}</summary>
     <label>Aeropuerto<select name="airport">${opt('', 'Otro (lo relleno a mano)', airportOf(p))}${Object.entries(AIRPORTS).map(([k, a]) => opt(k, a.label, airportOf(p))).join('')}</select></label>
     <label>Comunidad<select name="region">${REGIONS.map(([id, l]) => opt(id, l, p.region ?? 'andalucia')).join('')}</select></label>
     <ul class="fiestas">${holidaysOf(month.slice(0, 4), p).map(h => `<li><b>${new Date(h.date + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</b><span>${h.name}</span>${local().includes(h.date) ? `<button type="button" data-local="${h.date}" aria-label="Quitar ${h.name}">✕</button>` : ''}</li>`).join('')}</ul>
@@ -644,15 +650,15 @@ function renderPer(message = '') {
     <label>Añadir festivo local<input type="date" name="addLocal"></label>
     <p class="mut">Festivos de 2026 y 2027 según el BOE y los boletines de cada comunidad. Si tu aeropuerto no está, elige «Otro» y añádelos. No incluye el Valle de Arán.</p>
   </details>
-  <details class="card" data-fold="p-importes" ${opened.has('p-importes') ? 'open' : ''}><summary>Importes de ${year}</summary><p class="mut">Cambia los que no coincidan con tu nómina.</p>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11).</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
+  <details class="card" data-fold="p-importes" ${opened.has('p-importes') ? 'open' : ''}><summary>${head('importes', `Importes de ${year}`, 'precios del convenio')}</summary><p class="mut">Cambia los que no coincidan con tu nómina.</p>${year === 2026 ? '<p class="mut">Turnicidad según los turnos distintos al mes (art. 26.11).</p>' : ''}${RATES.map(([k, l]) => `<label>${l}<input type="number" step="0.01" min="0" name="rate.${k}" value="${tarifa[k]}"></label>`).join('')}
     <button id="reset">Volver a los importes del convenio</button></details>
-  ${fold('p-compartir', 'Compartir la app', `<img class="qr" src="qr.png" alt="Código QR con la dirección de la app" width="200" height="200">
+  ${fold('p-compartir', head('compartir', 'Compartir la app', 'código QR y enlace'), `<img class="qr" src="qr.png" alt="Código QR con la dirección de la app" width="200" height="200">
     <p>Que tu compañero lo escanee con la cámara. Después, para instalarla:</p>
     <p><b>iPhone:</b> en Safari, botón Compartir y «Añadir a pantalla de inicio».<br><b>Android:</b> en Chrome, menú ⋮ e «Instalar aplicación» o «Añadir a pantalla de inicio».</p>
     <button type="button" class="main wide" id="share">Enviar el enlace</button><p class="mut" id="shared">${APP_URL}</p>
     <small>Se comparte solo la app, nunca tus turnos ni tus datos.</small>`)}
-  ${fold('p-tema', 'Apariencia', `<label>Modo<select name="theme">${opt('', 'Automático (como el dispositivo)', p.theme ?? '')}${opt('light', 'Claro', p.theme)}${opt('dark', 'Oscuro', p.theme)}</select></label>`)}
-  ${fold('p-copia', 'Copia de seguridad', `<p class="mut">Tus turnos se guardan solos en este móvil. La copia sirve por si cambias de móvil o se borran los datos. Instala la app en la pantalla de inicio.</p>
+  ${fold('p-tema', head('tema', 'Apariencia', 'claro u oscuro', { light: 'Claro', dark: 'Oscuro' }[p.theme] ?? 'Auto'), `<label>Modo<select name="theme">${opt('', 'Automático (como el dispositivo)', p.theme ?? '')}${opt('light', 'Claro', p.theme)}${opt('dark', 'Oscuro', p.theme)}</select></label>`)}
+  ${fold('p-copia', head('copia', 'Copia de seguridad', 'guardar o recuperar'), `<p class="mut">Tus turnos se guardan solos en este móvil. La copia sirve por si cambias de móvil o se borran los datos. Instala la app en la pantalla de inicio.</p>
     <button id="export">Guardar copia</button> <label>Restaurar copia<input type="file" id="import"${native ? '' : ' accept=".json,application/json"'}></label>`)}`;
   // una sola pestaña abierta a la vez
   for (const d of document.querySelectorAll('#tab-per details')) d.name = 'perfil';
