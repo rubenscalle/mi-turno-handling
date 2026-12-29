@@ -338,6 +338,8 @@ async function paintPayslips() {
   const list = await listPayslips().catch(() => null);
   const box = $('#nominas');
   if (!box) return;
+  const count = $('[data-dato=nominas]');
+  if (count) count.textContent = list?.length || '';
   if (!list) { box.innerHTML = '<div class="warn">Este navegador no deja guardar archivos (por ejemplo, en modo privado).</div>'; return; }
   if (!list.length) { box.innerHTML = '<p class="mut">Aún no hay ninguna. Se quedan solo en este móvil.</p>'; return; }
   const item = n => {
@@ -440,6 +442,18 @@ function generated(lines) {
     .join('');
 }
 
+// cabecera de cada caja de Resumen: icono, título, aclaración y el dato que importa sin abrirla
+const ICONS = {
+  nomina: 'M5 3h14v18l-2.5-1.5L14 21l-2-1.5L10 21l-2.5-1.5L5 21zM8.5 8h7M8.5 12h7',
+  pluses: 'M12 5v14M5 12h14M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
+  ajustes: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5',
+  nominas: 'M3 6h6l2 2h10v11H3z',
+  comparar: 'M4 8h14l-3-3M20 16H6l3 3',
+  anio: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4',
+};
+const head = (id, title, sub = '', value = '') =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[id]}"/></svg><span class="tit">${title}${sub && `<small>${sub}</small>`}</span><span class="dato" data-dato="${id}">${value}</span>`;
+
 function renderRes() {
   let pay = null, lines = [], error = '', vacation = '';
   try {
@@ -454,17 +468,19 @@ function renderRes() {
   } catch (e) { error ||= e.message; }
   const next = lines.filter(l => NEXT_MONTH.includes(l.id)).reduce((a, l) => a + Math.round(l.amount * 100), 0) / 100;
   const [prevName, thisName, nextName] = [-1, 0, 1].map(d => new Date(shift(month, d) + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long' }));
+  const comparison = compareBody();
+  const wrong = comparison.match(/No cuadran (\d+)/);
   $('#tab-res').innerHTML = monthBar() + (error ? `<div class="warn">${esc(error)}</div>` : '') +
-    (pay ? `<div class="card hero"><div class="row"><span>${pay.irpf ? 'Vas a cobrar' : 'Neto sin IRPF'}<br><small>nómina de ${monthName(month)}, con pluses de ${prevName}</small></span><span class="total">${euro(pay.net)}</span></div>
+    (pay ? `<div class="card hero"><div><small class="rotulo">${pay.irpf ? 'Vas a cobrar' : 'Neto sin IRPF'}</small><div class="total">${euro(pay.net)}</div><small>nómina de ${monthName(month)}, con pluses de ${prevName}</small></div>
       <label>Tu IRPF (%)<input id="irpf" type="number" inputmode="decimal" min="0" max="60" step="0.01" placeholder="Escríbelo para afinar el importe" value="${pay.irpf ?? ''}"></label>
       <small>Si comparas una nómina en PDF, se ajusta solo al de ese mes.</small><br>
       ${next ? `<small>Lo que generas este mes: ${euro(next)} brutos, en ${nextName}.</small>` : ''}</div>` +
-      fold('nomina', `Nómina de ${thisName} <span>pluses de ${prevName}</span>`, prodField(shift(month, -1)) + payslipDetail(pay)) : '') +
-    fold('pluses', `Pluses de ${thisName} <span>se cobran en ${nextName}</span>`, prodField(month) + (lines.length ? generated(lines) : '<p>No hay turnos apuntados este mes.</p>')) +
-    fold('ajustes', 'Ajustes del mes', settingsFields(pay)) +
-    fold('nominas', 'Mis nóminas', '<label>Subir nóminas (PDF, puedes elegir varias)<input type="file" id="subir" accept="application/pdf,.pdf" multiple></label><p class="mut" id="subidas" role="status"></p><div id="nominas"></div>') +
-    fold('comparar', 'Comparar con mi nómina', compareBody()) +
-    fold('anio', `Año ${month.slice(0, 4)}`, yearCard() + (vacation ? `<hr>${vacation}` : '') + yearSummaryCard());
+      fold('nomina', head('nomina', `Nómina de ${thisName}`, `con pluses de ${prevName}`, `${euro(pay.gross)}<small>bruto</small>`), prodField(shift(month, -1)) + payslipDetail(pay)) : '') +
+    fold('pluses', head('pluses', `Pluses de ${thisName}`, `se cobran en ${nextName}`, `${euro(next)}<small>bruto</small>`), prodField(month) + (lines.length ? generated(lines) : '<p>No hay turnos apuntados este mes.</p>')) +
+    fold('ajustes', head('ajustes', 'Ajustes del mes', 'días de base y baja'), settingsFields(pay)) +
+    fold('nominas', head('nominas', 'Mis nóminas', 'tus PDF guardados'), '<label>Subir nóminas (PDF, puedes elegir varias)<input type="file" id="subir" accept="application/pdf,.pdf" multiple></label><p class="mut" id="subidas" role="status"></p><div id="nominas"></div>') +
+    fold('comparar', head('comparar', 'Comparar con mi nómina', monthName(month), wrong ? `<em class="mal">${wrong[1]} sin cuadrar</em>` : comparison.includes('Cuadran los') ? '<em class="bien">Cuadra</em>' : ''), comparison) +
+    fold('anio', head('anio', `Año ${month.slice(0, 4)}`, 'horas y vacaciones'), yearCard() + (vacation ? `<hr>${vacation}` : '') + yearSummaryCard());
   paintPayslips();
   keepOpen();
 }
