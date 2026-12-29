@@ -4,7 +4,7 @@ import { savePayslip, updatePayslip, removePayslip, getPayslip, listPayslips } f
 import { drawPdf } from './payslip-view.js';
 import { createStore } from './store.js';
 import { search, marks } from './search.js';
-import { rotate, markRange } from './rotation.js';
+import { rotate } from './rotation.js';
 import { readRoster, importDays } from './roster-pdf.js';
 import { tarifaFor } from './tarifas.js';
 import { withHolidays, holidayName, holidaysOf, REGIONS, MALAGA, AIRPORTS, airportOf } from './holidays.js';
@@ -458,6 +458,7 @@ const ICONS = {
   importes: 'M18 6a7 7 0 1 0 0 12M4 10h10M4 14h9',
   compartir: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 17v3h-3',
   tema: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 3v18',
+  doc: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   copia: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4',
 };
 const head = (id, title, sub = '', value = '') =>
@@ -516,12 +517,10 @@ function openDay(date) {
     <div class="warn" hidden></div>
     <button class="main wide">Guardar</button>
     <details class="mas" ${day?.segments[1] || day?.tag || day?.extraMin || day?.complementariaMin || day?.perentoriaMin || day?.perentoriaNocheMin ? 'open' : ''}><summary>Más opciones</summary>
-    <label>Hasta el día (opcional): para libre, vacaciones (quitan los turnos) o la marca<input type="date" name="until" min="${date}"></label>
     <p class="mut">Jornada fraccionada (2º tramo)</p>${pair(1, '2º tramo')}
     <label class="row colour"><span>Color<br><small>Vale para todos los días con este horario. Las marcas tienen el suyo.</small></span><input type="color" id="colour" value="${shown}"></label>
     <button type="button" class="wide" data-a="uncolour">Quitar mi color</button>
     <label>Marca del turno<select name="tag"><option value="">Ninguna</option>${Object.entries(TAGS).map(([k, l]) => `<option value="${k}" ${day?.tag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <button type="button" class="wide" data-a="mark">Poner la marca a los turnos hasta ese día</button>
     <div class="horas">${day?.extraMin ? `<label>Horas extra<input type="number" name="extra" min="0" max="12" step="0.01" value="${+(day.extraMin / 60).toFixed(2)}"></label>` : ''}
     ${state.profile.contract === 'parcial' || day?.complementariaMin ? `<label>Complementarias especiales<input type="number" name="compl" min="0" max="12" step="0.01" value="${+((day?.complementariaMin ?? 0) / 60).toFixed(2)}"></label>` : ''}
     <label>Horas perentorias<input type="number" name="per" min="0" max="12" step="0.01" value="${+((day?.perentoriaMin ?? 0) / 60).toFixed(2)}"></label>
@@ -567,25 +566,10 @@ function openDay(date) {
       swatch.value = defaultColour(s0.value ? colourKey(s0.value, e0.value) : day?.type ?? 'manana');
     }
     if (a === 'del') { delete state.days[date]; persist(); dlg.close(); renderCal(); }
-    if (a === 'mark') {
-      const until = form.elements.until.value;
-      const warn = text => { const w = dlg.querySelector('.warn'); w.textContent = text; w.hidden = false; w.scrollIntoView({ block: 'nearest' }); };
-      if (!until || until < date) return warn('Pon en «Hasta el día» la última fecha.');
-      const r = markRange(state.days, date, until, form.elements.tag.value);
-      const n = Object.keys(r.days).length;
-      if (!n) return warn('No hay turnos apuntados en esas fechas.');
-      Object.assign(state.days, r.days); persist(); dlg.close();
-      notice = `Marca aplicada a ${n} turnos${r.skipped ? `; ${r.skipped} días sin turno se han dejado igual` : ''}.`;
-      renderCal();
-    }
     const off = e.target.dataset?.off;
     if (off) {
-      const until = form.elements.until.value;
       const vacMin = off === 'vacaciones' ? Math.round((+form.elements.vac?.value || 0) * 60) : 0;
-      for (let d = date; d === date || d <= until; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) {
-        // unas vacaciones sustituyen a los turnos del rango; un rango de libres no los pisa
-        if (off === 'vacaciones' || d === date || !state.days[d]?.segments.length) state.days[d] = { date: d, type: off, segments: [], ...(vacMin > 0 && { vacMin }) };
-      }
+      state.days[date] = { date, type: off, segments: [], ...(vacMin > 0 && { vacMin }) };
       setColour([off], colour); persist(); dlg.close(); renderCal();
     }
     const chosen = e.target.dataset?.shift;
@@ -756,7 +740,7 @@ const SOURCES = [
   ['estatuto', 'Actualizado el 25/11/2026', 'https://www.boe.es/buscar/act.php?id=BOE-A-2015-11430'],
 ];
 const sourceList = () => `<p class="mut">Escribe una palabra para buscar en estos documentos. Toca uno para abrirlo entero en el BOE.</p>
-  <div class="card">${SOURCES.map(([id, date, url]) => `<a class="doc" href="${url}" target="_blank" rel="noopener"><b>${DOCS[id]}</b><small>${date}</small></a>`).join('')}</div>
+  ${SOURCES.map(([id, date, url]) => `<a class="card doc" href="${url}" target="_blank" rel="noopener">${head('doc', DOCS[id], date)}</a>`).join('')}
   <p class="mut">Textos revisados en la app el 28/12/2026.</p>`;
 // documento elegido en los filtros; '' = todos
 let docFilter = '';
@@ -772,7 +756,7 @@ function snippet(text, query) {
   const from = Math.max(0, hit[0] - 60), to = Math.min(text.length, hit[1] + 90);
   return `<p class="trozo">${from ? '…' : ''}${marked(text.slice(from, to).replace(/\s+/g, ' '), query)}${to < text.length ? '…' : ''}</p>`;
 }
-const result = q => a => `<details class="card"><summary>${a.art ? `Art. ${a.art} · ` : ''}${esc(a.title)}<br><small>${DOCS[a.doc]}</small>${snippet(a.text, q)}</summary>
+const result = q => a => `<details class="card"><summary>${head('doc', `${a.art ? `Art. ${a.art} · ` : ''}${esc(a.title)}`, DOCS[a.doc] + snippet(a.text, q))}</summary>
   ${a.flag ? `<div class="warn">${esc(a.flag)}</div>` : ''}<pre>${marked(a.text, q)}</pre></details>`;
 async function renderSearch() {
   const q = $('#q').value;
@@ -790,7 +774,7 @@ async function renderSearch() {
   $('#results').innerHTML = `<p class="mut">${exact.length ? `«${esc(q.trim())}» aparece en ${exact.length} ${exact.length === 1 ? 'apartado' : 'apartados'}.` : `No aparece «${esc(q.trim())}» seguido. Estos tienen todas las palabras, pero sueltas.`}</p>
     <div class="chips">${chip('', 'Todos', main.length)}${SOURCES.filter(([id]) => count[id]).map(([id]) => chip(id, DOCS[id], count[id])).join('')}</div>
     ${only(main)}
-    ${exact.length && several && loose.length ? `<details><summary>Ver ${loose.length} más con las palabras sueltas</summary>${only(loose)}</details>` : ''}`;
+    ${exact.length && several && loose.length ? `<details class="card"><summary>${head('doc', `Ver ${loose.length} más`, 'con las palabras sueltas')}</summary>${only(loose)}</details>` : ''}`;
 }
 $('#results').addEventListener('click', e => {
   const b = e.target.closest('[data-doc]');
