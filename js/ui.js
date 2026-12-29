@@ -148,9 +148,9 @@ function setColour(keys, value) {
 const fold = (id, title, body) => `<details class="card" data-fold="${id}" ${opened.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
 const keepOpen = () => { for (const d of document.querySelectorAll('details[data-fold]')) d.ontoggle = () => d.open ? opened.add(d.dataset.fold) : opened.delete(d.dataset.fold); };
 // debajo del calendario quedan el total del mes, la carga de turnos y la leyenda; las horas del año van en Resumen y el color se elige al tocar un día
-const monthFold = () => fold('mes', `Total de horas <span>${num(monthTotal())} h</span>`, `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${freeDays()}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`);
-const loadFold = () => fold('cargar', 'Cargar turnos', '<button class="main wide" data-imp>Importar cuadrante (PDF)</button>');
-const legendFold = () => fold('leyenda', 'Leyenda', `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${SHORT[k] ? `${SHORT[k]} · ` : ''}${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
+const monthFold = () => fold('mes', head('mes', 'Total de horas', 'del mes', `${num(monthTotal())} h`), `<div class="row"><span>Horas del mes</span><b>${worked(monthHours())}</b></div><div class="row"><span>Días libres</span><b>${freeDays()}</b></div><div class="row"><span>Vacaciones</span><b>${countOff('vacaciones')}</b></div>`);
+const loadFold = () => fold('cargar', head('cargar', 'Cargar turnos', 'desde el cuadrante en PDF'), '<button class="main wide" data-imp>Importar cuadrante (PDF)</button>');
+const legendFold = () => fold('leyenda', head('leyenda', 'Leyenda', 'qué significa cada color'), `<p class="legend">${Object.entries({ manana: 'Entrada antes de las 9', dia: 'Entrada de 9 a 13', 'tarde-turno': 'Entrada desde las 13', libre: 'Libre', ...TAGS, vacaciones: 'Vacaciones' }).map(([k, l]) => `<span class="${k}">${SHORT[k] ? `${SHORT[k]} · ` : ''}${l}</span>`).join('')}</p><p class="mut">Toca un día para apuntar tu turno. Número en rojo: festivo (elige el sitio en Perfil).</p>`);
 // una línea con el próximo turno y las horas del mes
 function glance() {
   const next = Object.values(state.days).filter(d => d.date >= today && d.segments.length).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -442,7 +442,7 @@ function generated(lines) {
     .join('');
 }
 
-// cabecera de cada caja de Resumen: icono, título, aclaración y el dato que importa sin abrirla
+// cabecera de cada caja de Calendario y Resumen: icono, título, aclaración y el dato que importa sin abrirla
 const ICONS = {
   nomina: 'M5 3h14v18l-2.5-1.5L14 21l-2-1.5L10 21l-2.5-1.5L5 21zM8.5 8h7M8.5 12h7',
   pluses: 'M12 5v14M5 12h14M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
@@ -450,6 +450,9 @@ const ICONS = {
   nominas: 'M3 6h6l2 2h10v11H3z',
   comparar: 'M4 8h14l-3-3M20 16H6l3 3',
   anio: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4',
+  mes: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2',
+  cargar: 'M12 15V4M8 8l4-4 4 4M5 14v6h14v-6',
+  leyenda: 'M4 5h7l9 9-6 6-9-9zM8 9h.01',
 };
 const head = (id, title, sub = '', value = '') =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[id]}"/></svg><span class="tit">${title}${sub && `<small>${sub}</small>`}</span><span class="dato" data-dato="${id}">${value}</span>`;
