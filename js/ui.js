@@ -512,19 +512,22 @@ function openDay(date) {
     ${recent.length ? `<div class="chips">${recent.map(([label], i) => `<button type="button" data-shift="${i}">${label}</button>`).join('')}</div>` : ''}
     <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button></div>
     ${state.profile.contract === 'parcial' ? `<label>Si es vacaciones: horas de ese día (pon esto antes de pulsar «Vacaciones»)<input type="number" name="vac" inputmode="decimal" min="0" max="12" step="0.01" value="${day?.vacMin ? +(day.vacMin / 60).toFixed(2) : ''}"></label>` : ''}
+    ${pair(0, 'Turno')}
+    <div class="warn" hidden></div>
+    <button class="main wide">Guardar</button>
+    <details class="mas" ${day?.segments[1] || day?.tag || day?.extraMin || day?.complementariaMin || day?.perentoriaMin || day?.perentoriaNocheMin ? 'open' : ''}><summary>Más opciones</summary>
     <label>Hasta el día (opcional): para libre, vacaciones (quitan los turnos) o la marca<input type="date" name="until" min="${date}"></label>
-    ${pair(0, 'Turno')}<details ${day?.segments[1] ? 'open' : ''}><summary>Jornada fraccionada (2º tramo)</summary>${pair(1, '2º tramo')}</details>
+    <p class="mut">Jornada fraccionada (2º tramo)</p>${pair(1, '2º tramo')}
     <label class="row colour"><span>Color<br><small>Vale para todos los días con este horario. Las marcas tienen el suyo.</small></span><input type="color" id="colour" value="${shown}"></label>
     <button type="button" class="wide" data-a="uncolour">Quitar mi color</button>
     <label>Marca del turno<select name="tag"><option value="">Ninguna</option>${Object.entries(TAGS).map(([k, l]) => `<option value="${k}" ${day?.tag === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <button type="button" class="wide" data-a="mark">Poner la marca a los turnos hasta ese día</button>
-    <div class="pair">${day?.extraMin ? `<label>Horas extra<input type="number" name="extra" min="0" max="12" step="0.01" value="${+(day.extraMin / 60).toFixed(2)}"></label>` : ''}
+    <div class="horas">${day?.extraMin ? `<label>Horas extra<input type="number" name="extra" min="0" max="12" step="0.01" value="${+(day.extraMin / 60).toFixed(2)}"></label>` : ''}
     ${state.profile.contract === 'parcial' || day?.complementariaMin ? `<label>Complementarias especiales<input type="number" name="compl" min="0" max="12" step="0.01" value="${+((day?.complementariaMin ?? 0) / 60).toFixed(2)}"></label>` : ''}
     <label>Horas perentorias<input type="number" name="per" min="0" max="12" step="0.01" value="${+((day?.perentoriaMin ?? 0) / 60).toFixed(2)}"></label>
     <label>Perentorias nocturnas<input type="number" name="pern" min="0" max="12" step="0.01" value="${+((day?.perentoriaNocheMin ?? 0) / 60).toFixed(2)}"></label></div>
-    <div class="warn" hidden></div>
-    <button class="main wide">Guardar</button>
     <button type="button" class="wide" data-a="rotate">Rellenar una rotación desde este día</button>
+    </details>
     <div class="bar"><button type="button" data-a="del">Borrar día</button><button type="button" data-a="close">Cerrar</button></div></form>`;
   const form = dlg.querySelector('form');
   const swatch = form.querySelector('#colour');
