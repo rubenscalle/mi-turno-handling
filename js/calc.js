@@ -238,6 +238,8 @@ export function prenomina(days, month, profile, overrides = {}) {
   const pagas = profile.pagas ?? 12;
   const devengos = [{ id: 'base', label: profile.contract === 'parcial' ? `Salario base (jornada ${fmtPct(jornada)} %)` : 'Salario base', amount: salary / 100 }];
   if (pagas === 12) devengos.push({ id: 'paga', label: 'Prorrata de pagas extra', amount: Math.round(salary / 6) / 100 });
+  // heredado de otra empresa: a quien lo tiene absorbido se le restan 30 € fijos
+  if (profile.fixed?.conductor) devengos.push({ id: 'conductor', label: 'Plus conductor', amount: -30 });
   devengos.push(...payslip(days, month, profile, overrides).lines);
   const gross = devengos.reduce((a, l) => a + cents(l.amount), 0);
   // con 14 pagas se cotiza la prorrata cada mes; la paga va en recibo aparte y solo lleva IRPF

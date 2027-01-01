@@ -590,7 +590,7 @@ function openDay(date) {
 }
 
 const RATES = [['turnos2', 'Turnicidad 2 turnos (€/mes)'], ['turnos3', 'Turnicidad 3 turnos (€/mes)'], ['turnos4', 'Turnicidad 4 turnos (€/mes)'], ['turnos5', 'Turnicidad 5 turnos o más (€/mes)'], ['noche', 'Nocturnidad (€/h)'], ['festivo', 'Festivo (€/h)'], ['domingo', 'Domingo (€/h)'], ['madrugue', 'Madrugue (€/día)'], ['transporte', 'Transporte (€/día)'], ['manutencion', 'Manutención (€/día)'], ['supervision', 'Supervisión (€/mes)'], ['productividad', 'Productividad completa (€/trimestre)'], ['multitask', 'Multi-tasking (€/mes)'], ['jefatura', 'Jefatura (€/mes)'], ['ftp', 'FTP (€/mes)'], ['irregular', 'Jornada irregular (€/mes)']];
-const FIXED = [['turnicidad', 'Turnicidad (trabajo a turnos)'], ['supervision', 'Supervisión'], ['jefatura', 'Agente jefe / jefatura'], ['multitask', 'Multi-tasking (rampa u operaciones, con funciones extra)'], ['ftp', 'Plus FTP'], ['irregular', 'Jornada irregular']];
+const FIXED = [['turnicidad', 'Turnicidad (trabajo a turnos)'], ['supervision', 'Supervisión'], ['jefatura', 'Agente jefe / jefatura'], ['multitask', 'Multi-tasking (rampa u operaciones, con funciones extra)'], ['ftp', 'Plus FTP'], ['irregular', 'Jornada irregular'], ['conductor', 'Plus conductor (-30 €): márcalo si te lo restan']];
 
 const local = () => state.profile.local ?? MALAGA;
 const APP_URL = 'https://rubenscalle.github.io/mi-turno-handling/';
