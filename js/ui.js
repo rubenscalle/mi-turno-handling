@@ -294,7 +294,7 @@ const row = (label, value) => `<div class="row"><span>${label}</span><b>${value}
 function payslipDetail(s) {
   const money = (label, amount) => row(label, euro(amount));
   return `<small>Devengos</small>
-    ${s.devengos.map(l => money(`${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small>(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}`, l.amount)).join('')}
+    ${s.devengos.map(l => money(`${esc(l.label)}${l.qty && l.unit !== 'mes' ? ` <small class="junto">(${num(l.qty)} ${plural(l.unit, l.qty)})</small>` : ''}`, l.amount)).join('')}
     <div class="row sum"><b>Total devengado</b><b>${euro(s.gross)}</b></div>
     <small>Deducciones</small>
     ${s.deducciones.map(l => money(`${l.label} <small>(${num(l.rate)} %)</small>`, l.amount)).join('')}
