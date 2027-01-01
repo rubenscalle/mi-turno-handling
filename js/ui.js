@@ -171,7 +171,8 @@ function renderCal() {
     const pill = (kind, top, bottom = '', colour) => `<span class="pill ${kind}"${colour ? ` style="--c:${colour};--t:${textOn(colour)}"` : ''}><i>${top}</i><i>${bottom}</i></span>`;
     const band = start => start < '09:00' ? 'manana' : start < '13:00' ? 'dia' : 'tarde-turno';
     const hour = t => t.replace(/^0/, '');
-    const content = day?.type ? pill(day.type, OFF[day.type], day.vacMin ? `${num(day.vacMin / 60)} h` : '', state.profile.colors?.[day.type])
+    const content = day?.type && day.tag ? pill(day.tag, OFF[day.type], SHORT[day.tag])
+      : day?.type ? pill(day.type, OFF[day.type], day.vacMin ? `${num(day.vacMin / 60)} h` : '', state.profile.colors?.[day.type])
       : !day && planned ? pill('libre', OFF.libre, '', state.profile.colors?.libre)
       : (day?.segments ?? []).map(s => pill(day.tag ?? band(s.start), hour(s.start), hour(s.end), day.tag ? undefined : state.profile.colors?.[`${s.start}-${s.end}`])).join('') + (day?.tag && day.segments.length ? `<small class="mark">${SHORT[day.tag]}</small>` : '');
     cells += `<button data-date="${date}" class="${holiday ? 'fest' : ''} ${date === today ? 'today' : ''}"><b>${i}</b>${content}</button>`;
@@ -511,7 +512,7 @@ function openDay(date) {
   dlg.innerHTML = `<form><h2>${new Date(date + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
     ${feast ? `<p class="mut">Festivo: ${feast}</p>` : ''}
     ${recent.length ? `<div class="chips">${recent.map(([label], i) => `<button type="button" data-shift="${i}">${label}</button>`).join('')}</div>` : ''}
-    <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button></div>
+    <div class="chips"><button type="button" data-off="libre">Día libre</button><button type="button" data-off="vacaciones">Vacaciones</button><button type="button" data-off="computo">Libre por cómputo</button></div>
     ${state.profile.contract === 'parcial' ? `<label>Si es vacaciones: horas de ese día (pon esto antes de pulsar «Vacaciones»)<input type="number" name="vac" inputmode="decimal" min="0" max="12" step="0.01" value="${day?.vacMin ? +(day.vacMin / 60).toFixed(2) : ''}"></label>` : ''}
     ${pair(0, 'Turno')}
     <div class="warn" hidden></div>
@@ -549,8 +550,12 @@ function openDay(date) {
       segments: [0, 1].map(i => ({ start: v('s' + i), end: v('e' + i) })).filter(s => s.start || s.end),
     };
     if (v('tag')) next.tag = v('tag');
-    // en un día libre o de vacaciones se puede cambiar solo el color
-    if (day?.type && !next.segments.length) { setColour([day.type], colour); persist(); dlg.close(); renderCal(); return; }
+    // sin horas: libre por cómputo, o un día libre o de vacaciones al que se cambia el color o se quita la marca
+    if (!next.segments.length && (next.tag === 'cambio' || day?.type)) {
+      if (next.tag === 'cambio') state.days[date] = { date, type: 'libre', segments: [], tag: 'cambio' };
+      else { delete state.days[date].tag; setColour([day.type], colour); }
+      persist(); dlg.close(); renderCal(); return;
+    }
     const error = validateDay(next);
     if (error) { const w = dlg.querySelector('.warn'); w.textContent = error; w.hidden = false; return; }
     setColour(next.segments.map(x => colourKey(x.start, x.end)), colour);
@@ -567,7 +572,9 @@ function openDay(date) {
     }
     if (a === 'del') { delete state.days[date]; persist(); dlg.close(); renderCal(); }
     const off = e.target.dataset?.off;
-    if (off) {
+    if (off === 'computo') {
+      state.days[date] = { date, type: 'libre', segments: [], tag: 'cambio' }; persist(); dlg.close(); renderCal();
+    } else if (off) {
       const vacMin = off === 'vacaciones' ? Math.round((+form.elements.vac?.value || 0) * 60) : 0;
       state.days[date] = { date, type: off, segments: [], ...(vacMin > 0 && { vacMin }) };
       setColour([off], colour); persist(); dlg.close(); renderCal();
