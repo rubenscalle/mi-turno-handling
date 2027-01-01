@@ -109,7 +109,8 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
   // los fijos del mes se cobran también de vacaciones
   if (list.length || days.some(d => d.date.startsWith(month) && d.type === 'vacaciones')) {
     if (f.turnicidad) {
-      const shifts = profile.shiftCount ?? new Set(list.map(d => d.segments.map(s => s.start + '-' + s.end).join('+'))).size;
+      // un cambio de turno no lo programa la empresa: ese horario no cuenta como turno distinto (art. 26.11)
+      const shifts = profile.shiftCount ?? new Set(list.filter(d => d.tag !== 'cambio').map(d => d.segments.map(s => s.start + '-' + s.end).join('+'))).size;
       if (shifts >= 2) add('turnicidad', `Turnicidad (${shifts} turnos)`, 1, 'mes', cents(t.turnos[Math.min(shifts, 5)]), 'art. 26.11',
         undefined);
     }
