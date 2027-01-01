@@ -1,6 +1,7 @@
 import { tarifaFor } from './tarifas.js';
 
 const mins = t => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(t ?? ''); return m ? +m[1] * 60 + +m[2] : NaN; };
+const fmtPct = n => n.toLocaleString('es-ES', { maximumFractionDigits: 2 });
 const isSunday = (date, offset) => { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + offset)).getUTCDay() === 0; };
 
 // Tramos en minutos desde las 00:00 del día de entrada (horas de reloj).
@@ -117,8 +118,10 @@ export function monthSummary(days, month, profile, overrides = {}, rateYear = +m
     for (const [key, label, article] of [['supervision', 'Supervisión', 'art. 26.12'], ['jefatura', 'Agente jefe / jefatura', 'art. 26.12'], ['ftp', 'Plus FTP', 'art. 26.13'], ['irregular', 'Jornada irregular', 'art. 26.10']]) {
       // las nóminas pagan la supervisión en proporción a los días de salario base (30 = mes completo); jefatura, por ser del mismo artículo
       const base = key === 'supervision' || key === 'jefatura' ? profile.baseDays?.[month] ?? 30 : 30;
-      if (f[key]) add(key, label, base === 30 ? 1 : base, base === 30 ? 'mes' : 'día', Math.round(cents(t[key]) * base / 30), article,
-        profile.contract === 'parcial' && key !== 'irregular' ? 'A tiempo parcial se cobra en proporción a tu jornada: ajusta el importe en Perfil' : undefined);
+      // el plus FTP va en proporción a la jornada de ese mes (art. 26.13)
+      const share = key === 'ftp' && profile.contract === 'parcial' ? jornadaFor(days, profile, month).value ?? 100 : 100;
+      if (f[key]) add(key, share === 100 ? label : `${label} (${fmtPct(share)} %)`, base === 30 ? 1 : base, base === 30 ? 'mes' : 'día', Math.round(cents(t[key]) * base / 30 * share / 100), article,
+        profile.contract === 'parcial' && !['irregular', 'ftp'].includes(key) ? 'A tiempo parcial se cobra en proporción a tu jornada: ajusta el importe en Perfil' : undefined);
     }
   }
   // art. 26.15: depende de haber hecho las funciones ese mes, así que exige turnos
@@ -233,7 +236,7 @@ export function prenomina(days, month, profile, overrides = {}) {
   const baseDays = profile.baseDays?.[month] ?? 30;
   const salary = Math.round(monthly * baseDays / 30);
   const pagas = profile.pagas ?? 12;
-  const devengos = [{ id: 'base', label: 'Salario base', amount: salary / 100 }];
+  const devengos = [{ id: 'base', label: profile.contract === 'parcial' ? `Salario base (jornada ${fmtPct(jornada)} %)` : 'Salario base', amount: salary / 100 }];
   if (pagas === 12) devengos.push({ id: 'paga', label: 'Prorrata de pagas extra', amount: Math.round(salary / 6) / 100 });
   devengos.push(...payslip(days, month, profile, overrides).lines);
   const gross = devengos.reduce((a, l) => a + cents(l.amount), 0);
