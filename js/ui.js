@@ -5,7 +5,7 @@ import { drawPdf } from './payslip-view.js';
 import { createStore } from './store.js';
 import { search, marks } from './search.js';
 import { rotate } from './rotation.js';
-import { readRoster, importDays } from './roster-pdf.js';
+import { readRoster, importDays, segmentsOf } from './roster-pdf.js';
 import { tarifaFor } from './tarifas.js';
 import { withHolidays, holidayName, holidaysOf, REGIONS, MALAGA, AIRPORTS, airportOf } from './holidays.js';
 
@@ -206,7 +206,7 @@ function openImport() {
     const hours = Math.round(yearMinutes(shifts, target.slice(0, 4), '9999') / 60 * 100) / 100;
     const marks = Object.entries(TAGS).map(([k, l]) => [l, shifts.filter(d => d.tag === k).length]).filter(([, n]) => n);
     // el total impreso cuenta todas las casillas con horario, también las de vacaciones
-    const printed = Math.round(yearMinutes(match.days.filter(d => d.start).map(d => ({ date: `${target}-01`, segments: [d] })), target.slice(0, 4), '9999') / 60 * 100) / 100;
+    const printed = Math.round(yearMinutes(match.days.filter(d => d.start).map(d => ({ date: `${target}-01`, segments: segmentsOf(d) })), target.slice(0, 4), '9999') / 60 * 100) / 100;
     const unknown = match.days.filter(d => d.mark === '?' && d.start).map(d => d.day);
     $('#preview').innerHTML = `${found.matches.length > 1 ? `<label>¿Quién eres?<select id="who">${found.matches.map((m, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>` : `<p><b>${esc(match.name)}</b></p>`}
       <p>${monthName(target)}: <b>${shifts.length} turnos</b> (${num(hours)} h), ${vacations} de vacaciones y ${free} libres.</p>

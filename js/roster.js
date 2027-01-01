@@ -35,11 +35,14 @@ export function parseRoster(pages, query) {
       const mine = times.filter(t => rows.every(o => Math.abs(t.y - row.y) <= Math.abs(t.y - o.y)) && Math.abs(t.y - row.y) < 12);
       const shifts = cols.map(c => {
         let cell = mine.filter(t => Math.abs(t.x - c.x) < width / 2).sort((a, b) => a.y - b.y);
+        // turno partido: cuatro horas apiladas y juntas en la misma casilla
+        const split = cell.length === 4 && cell.every((t, i) => !i || t.y - cell[i - 1].y < 7);
         // según el lector de PDF, asoma una hora de la fila vecina: se queda con las pegadas a esta
-        if (cell.length > 2) cell = cell.filter(t => Math.abs(t.y - row.y) < 9);
-        if (cell.length !== 2) return null;
+        if (cell.length > 2 && !split) cell = cell.filter(t => Math.abs(t.y - row.y) < 9);
+        if (cell.length !== 2 && !split) return null;
         const hhmm = s => s.trim().padStart(5, '0');
-        return { day: c.day, start: hhmm(cell[0].str), end: hhmm(cell[1].str), x: cell[0].x, y: cell[0].y };
+        // y: altura de la primera línea de una casilla normal, para buscar el color y el total
+        return { day: c.day, start: hhmm(cell[0].str), end: hhmm(cell[1].str), ...(split && { start2: hhmm(cell[2].str), end2: hhmm(cell[3].str) }), x: cell[0].x, y: cell[0].y + (split ? 2 : 0) };
       }).filter(Boolean);
       matches.push({ name, page, shifts, exact });
     }

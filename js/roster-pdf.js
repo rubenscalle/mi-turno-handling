@@ -26,20 +26,24 @@ export function colourMark([r, g, b]) {
   return found ? found[0] : '?';
 }
 
-// Días del PDF sobre los ya guardados del mes. list: [{day, start?, end?, mark}]
+export const segmentsOf = d => [{ start: d.start, end: d.end }, ...(d.start2 ? [{ start: d.start2, end: d.end2 }] : [])];
+const sameSegments = (a, b) => a.length === b.length && a.every((s, i) => s.start === b[i].start && s.end === b[i].end);
+
+// Días del PDF sobre los ya guardados del mes. list: [{day, start?, end?, start2?, end2?, mark}]
 // Lo apuntado o cambiado a mano (ni del PDF ni de una rotación) se respeta, salvo que se pida sustituirlo.
 export function importDays(days, month, list, overwrite = false) {
   const set = {};
   let replaced = 0;
   const kept = [];
-  for (const { day, start, end, mark } of list) {
+  for (const item of list) {
+    const { day, start, end, mark } = item;
     const date = `${month}-${String(day).padStart(2, '0')}`;
     // casilla sin horario en blanco, gris o sin color reconocido: día libre
     const off = !start && ['', 'cambio', '?'].includes(mark);
     if (!start && !off && mark !== 'vacaciones') continue;
     const old = days[date];
     if (old && !old.pdf && !old.rot && !overwrite) {
-      const same = off ? old.type === 'libre' : mark === 'vacaciones' ? old.type === 'vacaciones' : old.segments.length === 1 && old.segments[0].start === start && old.segments[0].end === end;
+      const same = off ? old.type === 'libre' : mark === 'vacaciones' ? old.type === 'vacaciones' : sameSegments(old.segments, segmentsOf(item));
       if (!same) kept.push(day);
       continue;
     }
@@ -47,16 +51,16 @@ export function importDays(days, month, list, overwrite = false) {
     if (off) { set[date] = { date, type: 'libre', segments: [], pdf: true }; continue; }
     if (mark === 'vacaciones') {
       // las horas que trae la casilla de vacaciones cuentan para la jornada del mes a tiempo parcial
-      const [a, b] = [start, end].map(t => t ? +t.slice(0, 2) * 60 + +t.slice(3) : NaN);
-      const vacMin = start && end ? (b - a + 1440) % 1440 : old?.vacMin;
+      const clock = t => +t.slice(0, 2) * 60 + +t.slice(3);
+      const vacMin = start && end ? segmentsOf(item).reduce((n, s) => n + (clock(s.end) - clock(s.start) + 1440) % 1440, 0) : old?.vacMin;
       set[date] = { date, type: 'vacaciones', segments: [], pdf: true, ...(vacMin && { vacMin }) };
       continue;
     }
-    const segments = [{ start, end }];
+    const segments = segmentsOf(item);
     const next = { date, segments, pdf: true };
     for (const k of ['extraMin', 'perentoriaMin', 'perentoriaNocheMin', 'holiday', 'holidayNext', 'holidayManual']) if (old?.[k] !== undefined) next[k] = old[k];
     if (mark && mark !== '?') next.tag = mark;
-    else if (old?.tag && old.segments.length === 1 && old.segments[0].start === start && old.segments[0].end === end) next.tag = old.tag;
+    else if (old?.tag && sameSegments(old.segments, segments)) next.tag = old.tag;
     set[date] = next;
   }
   const remove = Object.keys(days).filter(d => d.startsWith(month) && days[d].pdf && !set[d] && !kept.includes(+d.slice(8)));
@@ -96,7 +100,9 @@ export async function readRoster(data, query) {
       const days = cols.map(c => {
         const shift = m.shifts.find(s => s.day === c.day);
         const mark = colourMark(modeColour(ctx, c.x - width * 0.35, y - 1, c.x + width * 0.35, y + 14));
-        return shift ? { day: c.day, start: shift.start, end: shift.end, mark } : { day: c.day, mark };
+        if (!shift) return { day: c.day, mark };
+        const { x, y: _, ...hours } = shift;
+        return { ...hours, mark };
       });
       // total de horas impreso al final de la fila, para que el usuario compruebe la lectura
       // si la fila trae también un porcentaje, las horas son el número de más a la derecha
